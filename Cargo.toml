@@ -25,3 +25,10 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls", 
 serde_json = "1.0.157"
 tokio = { version = "1.54.2", features = ["macros", "rt"], optional = true }
 zeroize = "1.9.2"
+[[example]]
+name = "webpush_send"
+required-features = ["reqwest", "webpush"]
+
+[[example]]
+name = "apns_send"
+required-features = ["reqwest", "apns"]

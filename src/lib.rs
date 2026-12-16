@@ -25,6 +25,10 @@
 #![warn(missing_docs)]
 #![cfg_attr(not(any(feature = "webpush", feature = "apns")), allow(dead_code))]
 
+// Used by the examples only; the library itself opens no connection.
+#[cfg(feature = "reqwest")]
+use {reqwest as _, tokio as _};
+
 mod error;
 mod jwt;
 pub mod outcome;

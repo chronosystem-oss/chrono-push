@@ -1,0 +1,10 @@
+# Install: lefthook install
+pre-commit:
+  parallel: false
+  commands:
+    fmt:
+      glob: "*.rs"
+      run: cargo fmt --check
+    clippy:
+      glob: "{*.rs,Cargo.toml,Cargo.lock}"
+      run: cargo clippy --all-targets -- -D warnings
