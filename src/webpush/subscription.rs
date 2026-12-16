@@ -67,7 +67,11 @@ impl Subscription {
 
 impl fmt::Debug for Subscription {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Subscription({:?}, keys=[REDACTED])", self.endpoint)
+        write!(
+            f,
+            "Subscription(host={}, path=[REDACTED], keys=[REDACTED])",
+            self.endpoint.host()
+        )
     }
 }
 
@@ -169,5 +173,9 @@ mod tests {
         assert!(!shown.contains("abc"));
         assert!(!shown.contains(UA_PUBLIC));
         assert!(!shown.contains(AUTH));
+        assert_eq!(
+            shown,
+            "Subscription(host=fcm.googleapis.com, path=[REDACTED], keys=[REDACTED])"
+        );
     }
 }
