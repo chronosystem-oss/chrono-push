@@ -1,0 +1,42 @@
+/*
+ * chrono-push
+ * lib.rs
+ *
+ * Created by Kimiharu Miyakoshi on 2026/12/16.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ */
+
+//! Sans-IO building blocks for sending push notifications.
+//!
+//! The crate makes the request (method, URL, headers, body) and classifies the answer. It opens no
+//! connection and does not depend on an HTTP client or an async runtime, so a product can send through
+//! its own egress rules.
+//!
+//! | Module | What it does |
+//! |---|---|
+//! | [`webpush`] | VAPID keys and tokens, `aes128gcm` encryption, the Web Push request (feature `webpush`) |
+//! | [`apns`] | `.p8` keys, provider tokens, the APNs request (feature `apns`) |
+//! | [`policy`] | Which push service hosts an endpoint may point at |
+//! | [`outcome`] | What an answer means: delivered, expired, retry, key rejected, rejected |
+//!
+//! Time is always an argument (`now_unix`, in seconds). Secrets are wiped on drop and never appear in `Debug`.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+#![cfg_attr(not(any(feature = "webpush", feature = "apns")), allow(dead_code))]
+
+mod error;
+mod jwt;
+pub mod outcome;
+pub mod policy;
+mod request;
+
+#[cfg(feature = "apns")]
+pub mod apns;
+#[cfg(feature = "webpush")]
+pub mod webpush;
+
+pub use error::Error;
+pub use outcome::Outcome;
+pub use policy::PolicyError;
+pub use request::{Method, Request, Response};
