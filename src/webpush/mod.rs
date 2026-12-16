@@ -17,7 +17,7 @@ mod vapid;
 pub use encrypt::{HEADER_LEN, MAX_PLAINTEXT_LEN, RECORD_SIZE, encrypt};
 pub use key::VapidKey;
 pub use request::{Options, Urgency, build_request};
-pub use subscription::Subscription;
+pub use subscription::{Subscription, check_p256_point};
 pub use vapid::{MAX_VAPID_LIFETIME_SECS, vapid_header};
 
 pub use crate::outcome::classify_webpush as classify;

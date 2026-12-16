@@ -71,8 +71,10 @@ impl fmt::Debug for Subscription {
     }
 }
 
-/// A 65-byte uncompressed point that is on the curve. The crypto library has no direct check, so a key agreement with a throw-away key stands in.
-pub(crate) fn check_p256_point(point: &[u8]) -> Result<(), Error> {
+/// Checks that `point` is a 65-byte uncompressed P-256 point that is on the curve: what a browser's `p256dh` must be.
+///
+/// [`Subscription::new`] runs this on the key it is given. Call it to refuse a key before an endpoint is known. The crypto library has no direct check, so a key agreement with a throw-away key stands in.
+pub fn check_p256_point(point: &[u8]) -> Result<(), Error> {
     if point.len() != 65 || point[0] != 0x04 {
         return Err(Error::InvalidKey(
             "P-256 point is not 65 bytes of uncompressed form",
@@ -98,6 +100,23 @@ mod tests {
         "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
     const AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
     const FCM: &str = "https://fcm.googleapis.com/fcm/send/abc";
+
+    #[test]
+    fn the_point_check_accepts_a_real_key_and_refuses_the_rest() {
+        let real = crate::jwt::decode_base64_url(UA_PUBLIC).unwrap();
+        assert_eq!(check_p256_point(&real), Ok(()));
+        assert!(check_p256_point(&real[..64]).is_err());
+        assert!(check_p256_point(&[]).is_err());
+        let mut off_curve = vec![0_u8; 65];
+        off_curve[0] = 0x04;
+        assert_eq!(
+            check_p256_point(&off_curve),
+            Err(Error::InvalidKey("P-256 point is not on the curve"))
+        );
+        let mut compressed = real.clone();
+        compressed[0] = 0x02;
+        assert!(check_p256_point(&compressed).is_err());
+    }
 
     #[test]
     fn a_well_formed_subscription_is_accepted() {
