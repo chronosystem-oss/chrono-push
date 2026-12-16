@@ -139,7 +139,7 @@ fn a_new_token_is_made_after_20_minutes_and_never_older_than_an_hour() {
     let much_later = token.get(NOW + 5 * MAX_TOKEN_AGE_SECS).unwrap().to_string();
     let (_, claims, _, _) = parts(&much_later);
     assert_eq!(claims["iat"], NOW + 5 * MAX_TOKEN_AGE_SECS);
-    assert!(REFRESH_AFTER_SECS < MAX_TOKEN_AGE_SECS);
+    const { assert!(REFRESH_AFTER_SECS < MAX_TOKEN_AGE_SECS) };
 }
 
 #[test]

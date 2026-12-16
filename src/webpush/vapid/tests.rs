@@ -71,7 +71,7 @@ fn the_expiry_is_within_12_hours() {
     let parsed = parse(&vapid_header(&key, AUDIENCE, SUBJECT, NOW).unwrap());
     let exp = parsed.claims["exp"].as_i64().unwrap();
     assert!(exp > NOW && exp - NOW <= MAX_VAPID_LIFETIME_SECS);
-    assert!(MAX_VAPID_LIFETIME_SECS <= 12 * 3600);
+    const { assert!(MAX_VAPID_LIFETIME_SECS <= 12 * 3600) };
 }
 
 #[test]

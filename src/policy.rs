@@ -118,7 +118,7 @@ pub fn check_endpoint(endpoint: &str) -> Result<Endpoint, PolicyError> {
         return Err(PolicyError::IpAddress);
     }
     let host = match authority.rsplit_once(':') {
-        Some((host, port)) if port == "443" => host,
+        Some((host, "443")) => host,
         Some(_) => return Err(PolicyError::Port),
         None => authority,
     };
