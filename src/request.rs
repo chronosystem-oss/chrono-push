@@ -122,7 +122,7 @@ fn origin_of(url: &str) -> &str {
 }
 
 /// A header value must be visible ASCII or a space, so it cannot split the request.
-#[cfg(any(feature = "apns", test))]
+#[cfg(any(feature = "apns", feature = "fcm", test))]
 pub(crate) fn is_header_safe(value: &str) -> bool {
     !value.is_empty() && value.bytes().all(|byte| (0x20..=0x7e).contains(&byte))
 }
