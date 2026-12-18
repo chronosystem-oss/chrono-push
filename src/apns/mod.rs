@@ -17,6 +17,8 @@ mod request;
 pub use environment::Environment;
 pub use key::{ApnsKey, MAX_TOKEN_AGE_SECS, ProviderToken, REFRESH_AFTER_SECS};
 pub use payload::Payload;
-pub use request::{Expiration, MAX_PAYLOAD_LEN, Notification, Priority, PushType, build_request};
+pub use request::{
+    Expiration, MAX_PAYLOAD_LEN, MAX_VOIP_PAYLOAD_LEN, Notification, Priority, PushType, build_request,
+};
 
 pub use crate::outcome::classify_apns as classify;
