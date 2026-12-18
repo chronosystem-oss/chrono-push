@@ -9,7 +9,7 @@
 
 //! Sends one APNs notification.
 //!
-//! cargo run --example `apns_send` --features reqwest -- <AuthKey.p8> <key id> <team id> <topic> <device token> [sandbox]
+//! `cargo run --example apns_send --features reqwest -- <AuthKey.p8> <key id> <team id> <topic> <device token> [sandbox]`
 
 #![allow(clippy::print_stdout, reason = "an example prints its result")]
 

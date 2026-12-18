@@ -9,7 +9,7 @@
 
 //! Sends one Web Push message.
 //!
-//! cargo run --example `webpush_send` --features reqwest -- <endpoint> <p256dh> <auth> [vapid-key.p8 file]
+//! `cargo run --example webpush_send --features reqwest -- <endpoint> <p256dh> <auth> [vapid-key.p8 file]`
 //!
 //! Without a key file a new key is made and its public key is printed (the page must subscribe with that key).
 
