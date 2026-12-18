@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- APNs: `build_request` checks the topic suffix of each push type (`.voip`, `.location-query`, `.complication`, `.pushkit.fileprovider`, `.push-type.liveactivity`, `.voip-ptt`) and returns `Error::InvalidInput` for a bare bundle id. `PushType::topic_suffix` and `PushType::max_payload_len` are public.
+- APNs: a `VoIP` body may be 5120 bytes (`MAX_VOIP_PAYLOAD_LEN`); the other push types stay at 4096. `Error::PayloadTooLarge` reports the limit of the push type.
+- Add the `fcm` feature (off by default): `ServiceAccountKey`, `build_token_request`, `parse_token_response`, `AccessToken`, `TokenCache`, `Message`, `fcm::build_request` for HTTP v1 `messages:send`, and `outcome::classify_fcm`. Crypto stays aws-lc-rs (RS256); no new crate.
+- Add `Error::InvalidResponse`, for an answer that cannot be used (the token endpoint).
+- `scripts/check.sh` runs clippy for the `fcm`-only feature set.
 - Use the shared open-source signature header (SPDX `MIT OR Apache-2.0`, no reservation of rights) and check it with `scripts/check_source_signatures.py`.
 - Add the full local gate `scripts/check.sh` (signature headers, fmt, clippy with every feature set, test, doc, deny), run before push by lefthook.
 - Turn on `clippy::pedantic` and the `[lints]` table; document the errors of every public function returning `Result` and mark pure functions `#[must_use]`.

@@ -2,7 +2,7 @@
 
 English | [日本語](README.ja.md)
 
-A Rust library that builds the requests for Web Push and APNs and tells you what the answers mean. It does no I/O: you send the request with your own HTTP client, behind your own egress rules.
+A Rust library that builds the requests for Web Push, APNs and FCM (Android) and tells you what the answers mean. It does no I/O: you send the request with your own HTTP client, behind your own egress rules.
 
 Status: early development (version 0.1). The API may still change before 1.0. chrono-push is not on crates.io; depend on it by git and pin a commit (the toolchain is pinned in `rust-toolchain.toml`).
 
@@ -11,14 +11,15 @@ Status: early development (version 0.1). The API may still change before 1.0. ch
 | Does | Does not |
 |---|---|
 | Web Push: VAPID key (generate, PKCS#8 in and out), ES256 token (RFC 8292), `aes128gcm` encryption (RFC 8291), `TTL`, `Urgency` and `Topic` headers | Open a connection, depend on an HTTP client or an async runtime |
-| APNs: `.p8` key, provider token rebuilt every 20 minutes, `apns-*` headers, production and sandbox hosts | Keep subscriptions, device tokens, queues or retries: that is the product's database and business |
+| APNs: `.p8` key, provider token rebuilt every 20 minutes, `apns-*` headers, the topic suffix of each push type (`<bundle>.voip` for `VoIP`), production and sandbox hosts | Keep subscriptions, device tokens, queues or retries: that is the product's database and business |
 | Endpoint policy: https, port 443, no user information, no IP address, only FCM, Mozilla, Apple and Windows push hosts | Resolve DNS (pin the address in your egress layer) |
-| Answer classification: delivered, expired, retry (with `Retry-After`), key rejected, rejected | Send to FCM (Android); add the `fcm` feature when a second user needs it |
-| Body size limits (4096 bytes for both), `zeroize` for secrets, `Debug` that hides keys, tokens and endpoint paths | Store secrets: the product's secret store holds the VAPID key and the `.p8` file |
+| FCM (Android, feature `fcm`): Google service account key, OAuth 2.0 access token (RS256 JWT assertion, `TokenCache`), HTTP v1 `messages:send` with data, notification, `android.priority`, `ttl` and `collapse_key` | Fetch the access token for you: the product sends the token request with its own client |
+| Answer classification: delivered, expired, retry (with `Retry-After`), key rejected, rejected | Act on an answer: the product deletes, retries or alerts |
+| Body size limits (4096 bytes; 5120 for `VoIP`; 4096 for FCM data and notification), `zeroize` for secrets, `Debug` that hides keys, tokens and endpoint paths | Store secrets: the product's secret store holds the VAPID key, the `.p8` file and the service account key |
 
-Crypto is [aws-lc-rs](https://crates.io/crates/aws-lc-rs) (ES256, ECDH P-256, HKDF, AES-128-GCM). Time is always an argument (`now_unix`), so tests need no clock.
+Crypto is [aws-lc-rs](https://crates.io/crates/aws-lc-rs) (ES256, RS256, ECDH P-256, HKDF, AES-128-GCM). Time is always an argument (`now_unix`), so tests need no clock.
 
-Cargo features: `webpush` and `apns` (both on by default). `reqwest` is only for the two examples.
+Cargo features: `webpush` and `apns` (both on by default) and `fcm` (off by default: `features = ["fcm"]`). `reqwest` is only for the examples.
 
 ## Usage
 
@@ -62,9 +63,40 @@ let response = my_http2_client_send(request).await;                       // APN
 let outcome = apns::classify(&response);
 ```
 
+APNs `VoIP` (an incoming call): the topic is the bundle id with `.voip`, and `build_request` refuses a bare bundle id.
+
+```rust
+use chrono_push::apns::{Notification, PushType};
+
+let mut call = Notification::new("com.example.app.voip", payload);   // up to 5120 bytes
+call.push_type = PushType::Voip;
+```
+
+FCM (feature `fcm`):
+
+```rust
+use chrono_push::fcm::{self, Message, ServiceAccountKey, TokenCache};
+
+let key = ServiceAccountKey::from_json(&std::fs::read_to_string("service-account.json")?)?;
+let mut cache = TokenCache::new();                                         // keep one, behind your lock
+
+if cache.fresh(now_unix).is_none() {                                       // about once an hour
+    let request = fcm::build_token_request(&key, now_unix)?;               // POST to oauth2.googleapis.com
+    let answer = my_http_client_send(request).await;
+    cache.store(fcm::parse_token_response(&answer, now_unix)?);
+}
+let token = cache.fresh(now_unix).ok_or("expired")?;
+
+// An incoming call: data only, priority HIGH, ttl 0.
+let message = Message::call([("type".to_string(), "call".to_string())]);
+let request = fcm::build_request(key.project_id(), token, registration_token, &message)?;
+let response = my_http_client_send(request).await;
+let outcome = fcm::classify(&response);
+```
+
 A connection that never got an answer is `Outcome::transport_failure()`, which is a retry.
 
-To try it against a real service: `cargo run --example webpush_send --features reqwest -- <endpoint> <p256dh> <auth>` and `cargo run --example apns_send --features reqwest -- <AuthKey.p8> <key id> <team id> <topic> <device token>`.
+To try it against a real service: `cargo run --example webpush_send --features reqwest -- <endpoint> <p256dh> <auth>` and `cargo run --example apns_send --features reqwest -- <AuthKey.p8> <key id> <team id> <topic> <device token>` and `cargo run --example fcm_send --features reqwest,fcm -- <service-account.json> <registration token>`.
 
 ## Answer table
 
@@ -81,6 +113,28 @@ To try it against a real service: `cargo run --example webpush_send --features r
 | APNs | 403 | `KeyRejected` |
 | APNs | 429, 5xx | `Retry` |
 | APNs | other | `Rejected` with the reason |
+| FCM | 2xx | `Delivered` |
+| FCM | `UNREGISTERED` (404) | `Expired("unregistered")` |
+| FCM | `UNAVAILABLE` (503), `INTERNAL` (500), `QUOTA_EXCEEDED` (429), or 429 and 5xx without a code | `Retry` (reads `Retry-After` in seconds) |
+| FCM | `THIRD_PARTY_AUTH_ERROR` (401), any 401, any other 403 | `KeyRejected` |
+| FCM | `INVALID_ARGUMENT` (400), `SENDER_ID_MISMATCH` (403), `THIRD_PARTY_PERMISSION_DENIED` (403), other | `Rejected` with the code |
+
+A bare 404 without `UNREGISTERED` (a wrong project id, for one) is `Rejected`, so a wrong setting never deletes tokens. `SENDER_ID_MISMATCH` is `Rejected` for the same reason.
+
+## APNs topic suffixes
+
+From Apple's "Sending notification requests to APNs". `build_request` returns `Error::InvalidInput` when the topic does not end with the suffix of its push type.
+
+| Push type | `apns-topic` | Body limit |
+|---|---|---|
+| `Alert`, `Background` | the bundle id | 4096 |
+| `Mdm` | the topic of the MDM push certificate (no suffix check) | 4096 |
+| `Voip` | `<bundle>.voip` | 5120 |
+| `Location` | `<bundle>.location-query` | 4096 |
+| `Complication` | `<bundle>.complication` | 4096 |
+| `FileProvider` | `<bundle>.pushkit.fileprovider` | 4096 |
+| `LiveActivity` | `<bundle>.push-type.liveactivity` | 4096 |
+| `PushToTalk` | `<bundle>.voip-ptt` | 4096 |
 
 ## Endpoint policy
 
