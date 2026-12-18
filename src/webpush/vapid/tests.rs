@@ -3,7 +3,8 @@
  * tests.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
@@ -55,10 +56,7 @@ fn the_header_names_the_scheme_the_token_and_the_public_key() {
 fn the_jwt_has_the_es256_header_and_the_three_claims() {
     let key = VapidKey::generate().unwrap();
     let parsed = parse(&vapid_header(&key, AUDIENCE, SUBJECT, NOW).unwrap());
-    assert_eq!(
-        parsed.header,
-        serde_json::json!({ "typ": "JWT", "alg": "ES256" })
-    );
+    assert_eq!(parsed.header, serde_json::json!({ "typ": "JWT", "alg": "ES256" }));
     assert_eq!(
         parsed.claims,
         serde_json::json!({ "aud": AUDIENCE, "exp": NOW + 43_200, "sub": SUBJECT })
@@ -87,11 +85,7 @@ fn the_signature_is_64_bytes_and_verifies_with_the_public_key_only() {
             .verify(parsed.signing_input.as_bytes(), &parsed.signature)
             .is_ok()
     );
-    assert!(
-        verifier
-            .verify(b"another message", &parsed.signature)
-            .is_err()
-    );
+    assert!(verifier.verify(b"another message", &parsed.signature).is_err());
     let other = VapidKey::generate().unwrap();
     let other_verifier = UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, other.public_key());
     assert!(
@@ -112,10 +106,7 @@ fn an_audience_with_a_path_or_another_scheme_is_refused() {
         "https://a@b",
         "",
     ] {
-        assert!(
-            vapid_header(&key, audience, SUBJECT, NOW).is_err(),
-            "{audience}"
-        );
+        assert!(vapid_header(&key, audience, SUBJECT, NOW).is_err(), "{audience}");
     }
 }
 
@@ -130,10 +121,7 @@ fn a_subject_must_be_a_mailto_or_https_uri() {
         "mailto:a b@example.com",
         "",
     ] {
-        assert!(
-            vapid_header(&key, AUDIENCE, subject, NOW).is_err(),
-            "{subject}"
-        );
+        assert!(vapid_header(&key, AUDIENCE, subject, NOW).is_err(), "{subject}");
     }
     assert!(vapid_header(&key, AUDIENCE, "https://example.com/contact", NOW).is_ok());
 }

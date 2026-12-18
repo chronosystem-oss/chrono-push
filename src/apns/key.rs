@@ -3,7 +3,8 @@
  * key.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 //! The `.p8` signing key and the provider token made from it.
@@ -31,12 +32,20 @@ pub struct ApnsKey {
 
 impl ApnsKey {
     /// Reads the text of a `.p8` file (`-----BEGIN PRIVATE KEY-----` and base64).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidKey`] when the text is not a P-256 PKCS#8 key in PEM; [`Error::Crypto`] when the key cannot be loaded.
     pub fn from_pem(pem: &str) -> Result<Self, Error> {
         let der = Zeroizing::new(pem_to_der(pem)?);
         Self::from_pkcs8_der(&der)
     }
 
     /// Reads the DER bytes of the PKCS#8 key.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidKey`] when the bytes are not a P-256 PKCS#8 key; [`Error::Crypto`] when the key cannot be loaded.
     pub fn from_pkcs8_der(der: &[u8]) -> Result<Self, Error> {
         let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, der)
             .map_err(|_| Error::InvalidKey("APNs key is not a P-256 PKCS#8 key"))?;
@@ -67,6 +76,10 @@ struct Issued {
 
 impl ProviderToken {
     /// `key_id` is the 10-character key identifier and `team_id` the 10-character team identifier from the Apple developer account.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidKey`] when `key_id` or `team_id` is not a 10-character identifier.
     pub fn new(key: ApnsKey, key_id: &str, team_id: &str) -> Result<Self, Error> {
         check_identifier(key_id)?;
         check_identifier(team_id)?;
@@ -79,10 +92,15 @@ impl ProviderToken {
     }
 
     /// The token to put after `bearer `. The same token comes back for 20 minutes; after that a new one is made.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Crypto`] when a new token cannot be signed.
     pub fn get(&mut self, now_unix: i64) -> Result<&str, Error> {
-        let fresh = self.current.as_ref().is_some_and(|issued| {
-            (0..=REFRESH_AFTER_SECS).contains(&(now_unix - issued.issued_at))
-        });
+        let fresh = self
+            .current
+            .as_ref()
+            .is_some_and(|issued| (0..=REFRESH_AFTER_SECS).contains(&(now_unix - issued.issued_at)));
         if !fresh {
             self.current = Some(self.issue(now_unix)?);
         }
@@ -98,6 +116,7 @@ impl ProviderToken {
     }
 
     /// When the current token was made, in unix seconds.
+    #[must_use]
     pub fn issued_at(&self) -> Option<i64> {
         self.current.as_ref().map(|issued| issued.issued_at)
     }
@@ -124,10 +143,7 @@ impl fmt::Debug for ProviderToken {
 }
 
 fn check_identifier(value: &str) -> Result<(), Error> {
-    if value.is_empty()
-        || value.len() > 32
-        || !value.bytes().all(|byte| byte.is_ascii_alphanumeric())
-    {
+    if value.is_empty() || value.len() > 32 || !value.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
         return Err(Error::InvalidKey(
             "APNs key id and team id are letters and digits",
         ));

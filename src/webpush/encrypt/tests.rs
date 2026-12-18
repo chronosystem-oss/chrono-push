@@ -3,7 +3,8 @@
  * tests.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 use aws_lc_rs::aead::{AES_128_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
@@ -31,12 +32,7 @@ fn salt() -> [u8; 16] {
 }
 
 fn subscription() -> Subscription {
-    Subscription::new(
-        "https://fcm.googleapis.com/fcm/send/abc",
-        UA_PUBLIC,
-        AUTH_SECRET,
-    )
-    .unwrap()
+    Subscription::new("https://fcm.googleapis.com/fcm/send/abc", UA_PUBLIC, AUTH_SECRET).unwrap()
 }
 
 /// The browser's side: derives the same keys from the user agent's private key and opens the record.
@@ -66,11 +62,7 @@ fn decrypt(body: &[u8]) -> Vec<u8> {
     let key = LessSafeKey::new(UnboundKey::new(&AES_128_GCM, &cek).unwrap());
     let mut buffer = record.to_vec();
     let opened = key
-        .open_in_place(
-            Nonce::assume_unique_for_key(nonce),
-            Aad::empty(),
-            &mut buffer,
-        )
+        .open_in_place(Nonce::assume_unique_for_key(nonce), Aad::empty(), &mut buffer)
         .unwrap();
     let end = opened
         .iter()

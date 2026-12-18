@@ -3,7 +3,8 @@
  * encrypt.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 //! RFC 8291 message encryption with the `aes128gcm` content coding of RFC 8188, one record.
@@ -30,13 +31,13 @@ pub const MAX_PLAINTEXT_LEN: usize = RECORD_SIZE as usize - HEADER_LEN - TAG_LEN
 ///
 /// `padding` adds that many zero bytes inside the cipher text so the length does not give the message away.
 /// A fresh sender key and salt are used for every call.
-pub fn encrypt(
-    subscription: &Subscription,
-    plaintext: &[u8],
-    padding: usize,
-) -> Result<Vec<u8>, Error> {
-    let sender = PrivateKey::generate(&ECDH_P256)
-        .map_err(|_| Error::Crypto("P-256 key generation failed"))?;
+///
+/// # Errors
+///
+/// [`Error::PayloadTooLarge`] when `plaintext` and `padding` do not fit in one record; [`Error::InvalidKey`] when the subscription's key cannot be used; [`Error::Crypto`] when a key or random bytes cannot be made.
+pub fn encrypt(subscription: &Subscription, plaintext: &[u8], padding: usize) -> Result<Vec<u8>, Error> {
+    let sender =
+        PrivateKey::generate(&ECDH_P256).map_err(|_| Error::Crypto("P-256 key generation failed"))?;
     let mut salt = [0_u8; 16];
     rand::fill(&mut salt).map_err(|_| Error::Crypto("random bytes are unavailable"))?;
     encrypt_with(
@@ -86,12 +87,7 @@ pub(crate) fn encrypt_with(
 
     // RFC 8188 section 2.2 and 2.3
     let mut cek = Zeroizing::new([0_u8; 16]);
-    hkdf_sha256(
-        salt,
-        ikm.as_ref(),
-        b"Content-Encoding: aes128gcm\0",
-        cek.as_mut(),
-    )?;
+    hkdf_sha256(salt, ikm.as_ref(), b"Content-Encoding: aes128gcm\0", cek.as_mut())?;
     let mut nonce = [0_u8; 12];
     hkdf_sha256(salt, ikm.as_ref(), b"Content-Encoding: nonce\0", &mut nonce)?;
 
@@ -101,22 +97,15 @@ pub(crate) fn encrypt_with(
     record.push(0x02);
     record.resize(record.len() + padding, 0);
     let key = LessSafeKey::new(
-        UnboundKey::new(&AES_128_GCM, cek.as_ref())
-            .map_err(|_| Error::Crypto("AES key is invalid"))?,
+        UnboundKey::new(&AES_128_GCM, cek.as_ref()).map_err(|_| Error::Crypto("AES key is invalid"))?,
     );
-    key.seal_in_place_append_tag(
-        Nonce::assume_unique_for_key(nonce),
-        Aad::empty(),
-        &mut record,
-    )
-    .map_err(|_| Error::Crypto("AES-GCM encryption failed"))?;
+    key.seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::empty(), &mut record)
+        .map_err(|_| Error::Crypto("AES-GCM encryption failed"))?;
 
     let mut body = Vec::with_capacity(HEADER_LEN + record.len());
     body.extend_from_slice(salt);
     body.extend_from_slice(&RECORD_SIZE.to_be_bytes());
-    body.push(
-        u8::try_from(sender_public.len()).map_err(|_| Error::Crypto("sender key is too long"))?,
-    );
+    body.push(u8::try_from(sender_public.len()).map_err(|_| Error::Crypto("sender key is too long"))?);
     body.extend_from_slice(sender_public);
     body.extend_from_slice(&record);
     Ok(body)

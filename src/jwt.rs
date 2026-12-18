@@ -3,7 +3,8 @@
  * jwt.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 //! ES256 JWT signing shared by VAPID and the APNs provider token.
@@ -29,11 +30,7 @@ pub(crate) fn decode_base64_url(value: &str) -> Result<Vec<u8>, Error> {
 }
 
 /// `base64url(header).base64url(claims).base64url(r || s)` with the fixed-size P-256 signature.
-pub(crate) fn sign_es256(
-    pair: &EcdsaKeyPair,
-    header: &Value,
-    claims: &Value,
-) -> Result<String, Error> {
+pub(crate) fn sign_es256(pair: &EcdsaKeyPair, header: &Value, claims: &Value) -> Result<String, Error> {
     let signing_input = format!(
         "{}.{}",
         base64_url(header.to_string().as_bytes()),
@@ -42,8 +39,5 @@ pub(crate) fn sign_es256(
     let signature = pair
         .sign(&SystemRandom::new(), signing_input.as_bytes())
         .map_err(|_| Error::Crypto("ES256 signing failed"))?;
-    Ok(format!(
-        "{signing_input}.{}",
-        base64_url(signature.as_ref())
-    ))
+    Ok(format!("{signing_input}.{}", base64_url(signature.as_ref())))
 }

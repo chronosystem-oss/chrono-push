@@ -3,7 +3,8 @@
  * key.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 //! The application server's VAPID key pair.
@@ -24,14 +25,21 @@ pub struct VapidKey {
 
 impl VapidKey {
     /// Makes a new key.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Crypto`] when the system cannot make a P-256 key.
     pub fn generate() -> Result<Self, Error> {
-        let document =
-            EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &SystemRandom::new())
-                .map_err(|_| Error::Crypto("P-256 key generation failed"))?;
+        let document = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &SystemRandom::new())
+            .map_err(|_| Error::Crypto("P-256 key generation failed"))?;
         Self::from_pkcs8(document.as_ref())
     }
 
     /// Reads a key written by [`VapidKey::to_pkcs8`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidKey`] when the bytes are not a P-256 PKCS#8 key or its secret and public key do not match.
     pub fn from_pkcs8(pkcs8: &[u8]) -> Result<Self, Error> {
         let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8)
             .map_err(|_| Error::InvalidKey("VAPID key is not a P-256 PKCS#8 key"))?;
@@ -39,32 +47,32 @@ impl VapidKey {
     }
 
     /// Reads a PKCS#8 key and checks it against the recorded public key. Keys that do not carry their public key (the JDK writes these) are paired with it.
-    pub fn from_pkcs8_with_public_key(
-        pkcs8: &[u8],
-        public_key_base64url: &str,
-    ) -> Result<Self, Error> {
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidKey`] when the bytes are not a P-256 PKCS#8 key, the public key is not base64url, or the two do not match.
+    pub fn from_pkcs8_with_public_key(pkcs8: &[u8], public_key_base64url: &str) -> Result<Self, Error> {
         let public = decode_base64_url(public_key_base64url)?;
         if let Ok(key) = Self::from_pkcs8(pkcs8) {
             return if key.public_key() == public {
                 Ok(key)
             } else {
-                Err(Error::InvalidKey(
-                    "VAPID secret and public key do not match",
-                ))
+                Err(Error::InvalidKey("VAPID secret and public key do not match"))
             };
         }
-        let scalar = ec_private_scalar(pkcs8)
-            .ok_or(Error::InvalidKey("VAPID key is not a P-256 PKCS#8 key"))?;
-        let pair = EcdsaKeyPair::from_private_key_and_public_key(
-            &ECDSA_P256_SHA256_FIXED_SIGNING,
-            scalar,
-            &public,
-        )
-        .map_err(|_| Error::InvalidKey("VAPID secret and public key do not match"))?;
+        let scalar =
+            ec_private_scalar(pkcs8).ok_or(Error::InvalidKey("VAPID key is not a P-256 PKCS#8 key"))?;
+        let pair =
+            EcdsaKeyPair::from_private_key_and_public_key(&ECDSA_P256_SHA256_FIXED_SIGNING, scalar, &public)
+                .map_err(|_| Error::InvalidKey("VAPID secret and public key do not match"))?;
         Ok(Self { pair })
     }
 
     /// The key as PKCS#8 for the product's secret store. The bytes are wiped when dropped.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Crypto`] when the key cannot be encoded.
     pub fn to_pkcs8(&self) -> Result<Zeroizing<Vec<u8>>, Error> {
         let document = self
             .pair
@@ -74,11 +82,13 @@ impl VapidKey {
     }
 
     /// The 65-byte uncompressed public point.
+    #[must_use]
     pub fn public_key(&self) -> &[u8] {
         self.pair.public_key().as_ref()
     }
 
     /// The public point as base64url without padding: the `applicationServerKey` a browser subscribes with.
+    #[must_use]
     pub fn public_key_base64url(&self) -> String {
         base64_url(self.public_key())
     }
@@ -101,10 +111,7 @@ impl fmt::Debug for VapidKey {
 /// The 32-byte secret inside an `ECPrivateKey` (RFC 5915): the bytes after `INTEGER 1, OCTET STRING(32)`.
 fn ec_private_scalar(pkcs8: &[u8]) -> Option<&[u8]> {
     const MARKER: [u8; 5] = [0x02, 0x01, 0x01, 0x04, 0x20];
-    let start = pkcs8
-        .windows(MARKER.len())
-        .position(|window| window == MARKER)?
-        + MARKER.len();
+    let start = pkcs8.windows(MARKER.len()).position(|window| window == MARKER)? + MARKER.len();
     pkcs8.get(start..start + 32)
 }
 
@@ -151,8 +158,7 @@ mod tests {
         let pkcs8 = key.to_pkcs8().unwrap();
         let scalar = ec_private_scalar(&pkcs8).unwrap().to_vec();
         let legacy = legacy_pkcs8(&scalar);
-        let paired =
-            VapidKey::from_pkcs8_with_public_key(&legacy, &key.public_key_base64url()).unwrap();
+        let paired = VapidKey::from_pkcs8_with_public_key(&legacy, &key.public_key_base64url()).unwrap();
         assert_eq!(paired.public_key(), key.public_key());
         let other = VapidKey::generate().unwrap().public_key_base64url();
         assert!(VapidKey::from_pkcs8_with_public_key(&legacy, &other).is_err());

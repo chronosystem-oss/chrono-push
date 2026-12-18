@@ -3,21 +3,20 @@
  * mod.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 //! Sends a built [`chrono_push::Request`] with reqwest and returns the answer. A product does the same with its own client and egress rules.
 
 use chrono_push::{Request, Response};
 
-pub fn now_unix() -> i64 {
-    let elapsed = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("the clock is after 1970");
-    i64::try_from(elapsed.as_secs()).expect("the time fits in i64")
+pub(crate) fn now_unix() -> Result<i64, Box<dyn std::error::Error>> {
+    let elapsed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
+    Ok(i64::try_from(elapsed.as_secs())?)
 }
 
-pub async fn send(request: Request) -> Result<Response, reqwest::Error> {
+pub(crate) async fn send(request: Request) -> Result<Response, reqwest::Error> {
     let mut builder = reqwest::Client::new().post(&request.url).body(request.body);
     for (name, value) in &request.headers {
         builder = builder.header(name, value);
