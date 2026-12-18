@@ -38,6 +38,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let message = Message::notification("chrono-push", "hello");
     let request = fcm::build_request(key.project_id(), token, registration_token, &message)?;
     let response = support::send(request).await?;
+    println!("{}", support::summary(&response));
     println!("{:?}", fcm::classify(&response));
     Ok(())
 }

@@ -36,6 +36,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let jwt = provider.get(support::now_unix()?)?.to_string();
     let request = apns::build_request(device_token, environment, &jwt, &notification)?;
     let response = support::send(request).await?;
+    println!("{}", support::summary(&response));
     println!("{:?}", apns::classify(&response));
     Ok(())
 }

@@ -41,6 +41,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         support::now_unix()?,
     )?;
     let response = support::send(request).await?;
+    println!("{}", support::summary(&response));
     println!("{:?}", webpush::classify(&response));
     Ok(())
 }
