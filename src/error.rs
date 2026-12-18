@@ -25,6 +25,8 @@ pub enum Error {
     InvalidInput(&'static str),
     /// The crypto library refused an operation.
     Crypto(&'static str),
+    /// An answer of a service could not be used, for example a token response without an access token.
+    InvalidResponse(&'static str),
     /// A body is larger than the push service accepts.
     PayloadTooLarge {
         /// The largest size that fits, in bytes.
@@ -42,6 +44,7 @@ impl fmt::Display for Error {
             Self::InvalidKey(what) => write!(f, "invalid key: {what}"),
             Self::InvalidInput(what) => write!(f, "invalid input: {what}"),
             Self::Crypto(what) => write!(f, "crypto failure: {what}"),
+            Self::InvalidResponse(what) => write!(f, "invalid response: {what}"),
             Self::PayloadTooLarge { max, actual } => {
                 write!(f, "payload is {actual} bytes; at most {max} fit")
             }

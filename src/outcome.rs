@@ -17,8 +17,11 @@ use crate::request::Response;
 
 /// The longest response body that is read.
 pub const MAX_BODY_BYTES: usize = 65_536;
-#[cfg(feature = "apns")]
+#[cfg(any(feature = "apns", feature = "fcm"))]
 const MAX_REASON_CHARS: usize = 64;
+/// How long to wait after `QUOTA_EXCEEDED` when FCM gave no `Retry-After`.
+#[cfg(feature = "fcm")]
+const QUOTA_RETRY_AFTER: Duration = Duration::from_secs(60);
 
 /// The meaning of one answer. The product decides what to do: delete the row, queue a retry, alert an operator.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,13 +36,13 @@ pub enum Outcome {
         /// The delay the service asked for, when it sent `Retry-After` in seconds.
         after: Option<Duration>,
     },
-    /// The service refused our credentials (401 or 403 for Web Push, 403 for APNs). Retrying will not help until the key or token is fixed.
+    /// The service refused our credentials (401 or 403 for Web Push, 403 for APNs, 401 for FCM). Retrying will not help until the key or token is fixed.
     KeyRejected,
     /// The request itself was refused. Do not retry the same request.
     Rejected {
         /// The HTTP status.
         status: u16,
-        /// The APNs `reason`, when there is one.
+        /// The APNs `reason` or the FCM `errorCode` (or `status`), when there is one.
         reason: Option<String>,
     },
 }
@@ -107,6 +110,50 @@ pub fn classify_apns(response: &Response) -> Outcome {
     }
 }
 
+/// The table for FCM HTTP v1 (Firebase "Error codes").
+///
+/// The `errorCode` of the `FcmError` entry in `error.details` decides; without one the HTTP status decides.
+///
+/// | `errorCode` (status) | Outcome |
+/// |---|---|
+/// | 2xx | `Delivered` |
+/// | `UNREGISTERED` (404) | `Expired("unregistered")` |
+/// | `UNAVAILABLE` (503), `INTERNAL` (500) | `Retry` with `Retry-After` |
+/// | `QUOTA_EXCEEDED` (429) | `Retry` with `Retry-After`, or 60 seconds when the answer has none |
+/// | `THIRD_PARTY_AUTH_ERROR` (401), or a 401 | `KeyRejected` |
+/// | `INVALID_ARGUMENT` (400), `SENDER_ID_MISMATCH` (403), `THIRD_PARTY_PERMISSION_DENIED` (403) | `Rejected` with the code |
+/// | 429, 5xx without a code | `Retry` |
+/// | anything else, including a bare 404 and a 403 without a code | `Rejected` |
+///
+/// Only a 401 is `KeyRejected`: the product drops its access token and fetches a new one. A 403 without a
+/// code (for example the Firebase Cloud Messaging API is off for the project) would repeat after a new
+/// token, so it is `Rejected` and an operator has to look at it.
+///
+/// A 404 without `UNREGISTERED` is `Rejected`, not `Expired`: it can mean a wrong project id, and the
+/// token must not be deleted for that. `SENDER_ID_MISMATCH` is `Rejected` for the same reason: the token
+/// belongs to another sender, but a wrong project in the product's own settings looks the same.
+#[cfg(feature = "fcm")]
+#[must_use]
+pub fn classify_fcm(response: &Response) -> Outcome {
+    let (code, status_text) = read_fcm_error(&response.body);
+    let reason = code.clone().or(status_text);
+    match (response.status, code.as_deref()) {
+        (200..=299, _) => Outcome::Delivered,
+        (_, Some("UNREGISTERED")) => Outcome::Expired("unregistered"),
+        (_, Some("QUOTA_EXCEEDED")) => Outcome::Retry {
+            after: Some(retry_after(response).unwrap_or(QUOTA_RETRY_AFTER)),
+        },
+        (_, Some("UNAVAILABLE" | "INTERNAL")) | (429 | 500..=599, _) => Outcome::Retry {
+            after: retry_after(response),
+        },
+        (403, Some("SENDER_ID_MISMATCH" | "THIRD_PARTY_PERMISSION_DENIED")) => {
+            Outcome::Rejected { status: 403, reason }
+        }
+        (_, Some("THIRD_PARTY_AUTH_ERROR")) | (401, _) => Outcome::KeyRejected,
+        (status, _) => Outcome::Rejected { status, reason },
+    }
+}
+
 /// `Retry-After` in delta-seconds. The HTTP-date form is not read: push services send seconds.
 fn retry_after(response: &Response) -> Option<Duration> {
     response
@@ -124,11 +171,43 @@ fn read_reason(body: &[u8]) -> Option<String> {
         return None;
     }
     let value: serde_json::Value = serde_json::from_slice(body).ok()?;
-    let reason = value.get("reason")?.as_str()?;
-    let printable = reason
+    printable(value.get("reason")?.as_str()?)
+}
+
+/// The FCM `errorCode` of the `FcmError` entry and the `status` (for example `NOT_FOUND`) of an error body.
+#[cfg(feature = "fcm")]
+fn read_fcm_error(body: &[u8]) -> (Option<String>, Option<String>) {
+    if body.len() > MAX_BODY_BYTES {
+        return (None, None);
+    }
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(body) else {
+        return (None, None);
+    };
+    let error = value.get("error");
+    let status = error
+        .and_then(|error| error.get("status")?.as_str())
+        .and_then(printable);
+    let code = error
+        .and_then(|error| error.get("details")?.as_array())
+        .into_iter()
+        .flatten()
+        .filter(|detail| {
+            detail
+                .get("@type")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|kind| kind.ends_with(".FcmError"))
+        })
+        .find_map(|detail| printable(detail.get("errorCode")?.as_str()?));
+    (code, status)
+}
+
+/// Letters, digits and underscores only, at most [`MAX_REASON_CHARS`] of them. The text of an answer is never passed on as is.
+#[cfg(any(feature = "apns", feature = "fcm"))]
+fn printable(text: &str) -> Option<String> {
+    let printable = text
         .chars()
         .take(MAX_REASON_CHARS)
-        .filter(char::is_ascii_alphanumeric)
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
         .collect::<String>();
     (!printable.is_empty()).then_some(printable)
 }
@@ -317,6 +396,189 @@ mod tests {
         };
         assert_eq!(reason.len(), MAX_REASON_CHARS);
         assert!(reason.chars().all(|c| c == 'A'));
+    }
+
+    #[cfg(feature = "fcm")]
+    fn fcm_answer(status: u16, status_text: &str, code: Option<&str>) -> Response {
+        let details = code.map_or_else(String::new, |code| {
+            format!(
+                r#","details":[{{"@type":"type.googleapis.com/google.rpc.BadRequest"}},{{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"{code}"}}]"#
+            )
+        });
+        Response::new(
+            status,
+            vec![],
+            format!(r#"{{"error":{{"code":{status},"message":"m","status":"{status_text}"{details}}}}}"#)
+                .into_bytes(),
+        )
+    }
+
+    #[cfg(feature = "fcm")]
+    #[test]
+    fn the_table_of_fcm_answers() {
+        let rejected = |status: u16, reason: &str| Outcome::Rejected {
+            status,
+            reason: Some(reason.to_string()),
+        };
+        assert_eq!(classify_fcm(&answer(200)), Outcome::Delivered);
+        assert_eq!(
+            classify_fcm(&Response::new(
+                200,
+                vec![],
+                br#"{"name":"projects/p/messages/1"}"#.to_vec()
+            )),
+            Outcome::Delivered
+        );
+        assert_eq!(
+            classify_fcm(&fcm_answer(404, "NOT_FOUND", Some("UNREGISTERED"))),
+            Outcome::Expired("unregistered")
+        );
+        for (status, text, code) in [(503, "UNAVAILABLE", "UNAVAILABLE"), (500, "INTERNAL", "INTERNAL")] {
+            assert_eq!(
+                classify_fcm(&fcm_answer(status, text, Some(code))),
+                Outcome::Retry { after: None },
+                "{code}"
+            );
+        }
+        assert_eq!(
+            classify_fcm(&fcm_answer(429, "RESOURCE_EXHAUSTED", Some("QUOTA_EXCEEDED"))),
+            Outcome::Retry {
+                after: Some(Duration::from_secs(60))
+            }
+        );
+        assert_eq!(
+            classify_fcm(&Response::new(
+                429,
+                vec![("Retry-After".into(), "7".into())],
+                fcm_answer(429, "RESOURCE_EXHAUSTED", Some("QUOTA_EXCEEDED")).body
+            )),
+            Outcome::Retry {
+                after: Some(Duration::from_secs(7))
+            }
+        );
+        assert_eq!(
+            classify_fcm(&fcm_answer(
+                401,
+                "UNAUTHENTICATED",
+                Some("THIRD_PARTY_AUTH_ERROR")
+            )),
+            Outcome::KeyRejected
+        );
+        assert_eq!(
+            classify_fcm(&fcm_answer(400, "INVALID_ARGUMENT", Some("INVALID_ARGUMENT"))),
+            rejected(400, "INVALID_ARGUMENT")
+        );
+        assert_eq!(
+            classify_fcm(&fcm_answer(403, "PERMISSION_DENIED", Some("SENDER_ID_MISMATCH"))),
+            rejected(403, "SENDER_ID_MISMATCH")
+        );
+        assert_eq!(
+            classify_fcm(&fcm_answer(
+                403,
+                "PERMISSION_DENIED",
+                Some("THIRD_PARTY_PERMISSION_DENIED")
+            )),
+            rejected(403, "THIRD_PARTY_PERMISSION_DENIED")
+        );
+        assert_eq!(
+            classify_fcm(&fcm_answer(400, "INVALID_ARGUMENT", Some("UNSPECIFIED_ERROR"))),
+            rejected(400, "UNSPECIFIED_ERROR")
+        );
+    }
+
+    #[cfg(feature = "fcm")]
+    #[test]
+    fn fcm_answers_without_an_error_code_are_read_by_status() {
+        assert_eq!(classify_fcm(&answer(401)), Outcome::KeyRejected);
+        assert_eq!(
+            classify_fcm(&fcm_answer(403, "PERMISSION_DENIED", None)),
+            Outcome::Rejected {
+                status: 403,
+                reason: Some("PERMISSION_DENIED".into())
+            }
+        );
+        assert_eq!(
+            classify_fcm(&answer(403)),
+            Outcome::Rejected {
+                status: 403,
+                reason: None
+            }
+        );
+        for status in [429, 500, 502, 503, 599] {
+            assert_eq!(
+                classify_fcm(&answer(status)),
+                Outcome::Retry { after: None },
+                "{status}"
+            );
+        }
+        assert_eq!(
+            classify_fcm(&Response::new(
+                503,
+                vec![("Retry-After".into(), "30".into())],
+                vec![]
+            )),
+            Outcome::Retry {
+                after: Some(Duration::from_secs(30))
+            }
+        );
+        assert_eq!(
+            classify_fcm(&fcm_answer(400, "INVALID_ARGUMENT", None)),
+            Outcome::Rejected {
+                status: 400,
+                reason: Some("INVALID_ARGUMENT".into())
+            }
+        );
+    }
+
+    #[cfg(feature = "fcm")]
+    #[test]
+    fn a_404_without_unregistered_never_expires_the_token() {
+        assert_eq!(
+            classify_fcm(&answer(404)),
+            Outcome::Rejected {
+                status: 404,
+                reason: None
+            }
+        );
+        assert_eq!(
+            classify_fcm(&fcm_answer(404, "NOT_FOUND", None)),
+            Outcome::Rejected {
+                status: 404,
+                reason: Some("NOT_FOUND".into())
+            }
+        );
+    }
+
+    #[cfg(feature = "fcm")]
+    #[test]
+    fn a_bad_or_huge_fcm_body_gives_no_reason() {
+        let rejected = |body: Vec<u8>| classify_fcm(&Response::new(400, vec![], body));
+        let none = Outcome::Rejected {
+            status: 400,
+            reason: None,
+        };
+        for body in [
+            b"not json".to_vec(),
+            b"{}".to_vec(),
+            br#"{"error":5}"#.to_vec(),
+            br#"{"error":{"details":"x"}}"#.to_vec(),
+            br#"{"error":{"details":[{"@type":"x.FcmError","errorCode":7}]}}"#.to_vec(),
+            br#"{"error":{"details":[{"errorCode":"UNREGISTERED"}]}}"#.to_vec(),
+            format!(r#"{{"error":{{"status":"{}"}}}}"#, "A".repeat(MAX_BODY_BYTES)).into_bytes(),
+        ] {
+            assert_eq!(rejected(body), none);
+        }
+        let long = format!(
+            r#"{{"error":{{"details":[{{"@type":"t.FcmError","errorCode":"{}<script>"}}]}}}}"#,
+            "A".repeat(200)
+        );
+        let Outcome::Rejected {
+            reason: Some(reason), ..
+        } = rejected(long.into_bytes())
+        else {
+            panic!("expected a rejection with a reason");
+        };
+        assert_eq!(reason.len(), MAX_REASON_CHARS);
     }
 
     #[test]

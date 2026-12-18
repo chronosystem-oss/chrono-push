@@ -12,13 +12,12 @@
 use std::fmt;
 
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
 use serde_json::json;
 use zeroize::Zeroizing;
 
 use crate::error::Error;
 use crate::jwt::sign_es256;
+use crate::pem::{PemError, pkcs8_pem_to_der};
 
 /// A provider token is rebuilt once it is older than this: APNs refuses a new token more often than every 20 minutes.
 pub const REFRESH_AFTER_SECS: i64 = 20 * 60;
@@ -152,26 +151,10 @@ fn check_identifier(value: &str) -> Result<(), Error> {
 }
 
 fn pem_to_der(pem: &str) -> Result<Vec<u8>, Error> {
-    const BEGIN: &str = "-----BEGIN PRIVATE KEY-----";
-    const END: &str = "-----END PRIVATE KEY-----";
-    let mut base64 = Zeroizing::new(String::new());
-    let (mut inside, mut closed) = (false, false);
-    for line in pem.lines().map(str::trim) {
-        if line == BEGIN {
-            inside = true;
-        } else if line == END {
-            closed = inside;
-            break;
-        } else if inside {
-            base64.push_str(line);
-        }
-    }
-    if !closed {
-        return Err(Error::InvalidKey("APNs key is not a PEM PRIVATE KEY block"));
-    }
-    STANDARD
-        .decode(base64.as_bytes())
-        .map_err(|_| Error::InvalidKey("APNs key PEM is not base64"))
+    pkcs8_pem_to_der(pem).map_err(|error| match error {
+        PemError::NotABlock => Error::InvalidKey("APNs key is not a PEM PRIVATE KEY block"),
+        PemError::NotBase64 => Error::InvalidKey("APNs key PEM is not base64"),
+    })
 }
 
 #[cfg(test)]

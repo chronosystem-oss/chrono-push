@@ -13,8 +13,10 @@ use super::environment::Environment;
 use crate::error::Error;
 use crate::request::{Method, Request, is_header_safe};
 
-/// The largest body this crate builds, in bytes. APNs takes 5120 for `VoIP`; the design keeps one limit.
+/// The largest body of every push type but `VoIP`, in bytes.
 pub const MAX_PAYLOAD_LEN: usize = 4_096;
+/// The largest body of a `VoIP` push, in bytes.
+pub const MAX_VOIP_PAYLOAD_LEN: usize = 5_120;
 const MAX_COLLAPSE_ID_LEN: usize = 64;
 const MAX_DEVICE_TOKEN_LEN: usize = 200;
 
@@ -57,6 +59,31 @@ impl PushType {
             Self::PushToTalk => "pushtotalk",
         }
     }
+
+    /// What the `apns-topic` of this push type must end with, from Apple's "Sending notification requests to APNs".
+    ///
+    /// `None` for the types whose topic is the bundle id itself (`Alert`, `Background`) or comes from a certificate (`Mdm`).
+    #[must_use]
+    pub fn topic_suffix(self) -> Option<&'static str> {
+        match self {
+            Self::Alert | Self::Background | Self::Mdm => None,
+            Self::Voip => Some(".voip"),
+            Self::Location => Some(".location-query"),
+            Self::Complication => Some(".complication"),
+            Self::FileProvider => Some(".pushkit.fileprovider"),
+            Self::LiveActivity => Some(".push-type.liveactivity"),
+            Self::PushToTalk => Some(".voip-ptt"),
+        }
+    }
+
+    /// The largest body of this push type in bytes: 5120 for `VoIP`, 4096 for the rest.
+    #[must_use]
+    pub fn max_payload_len(self) -> usize {
+        match self {
+            Self::Voip => MAX_VOIP_PAYLOAD_LEN,
+            _ => MAX_PAYLOAD_LEN,
+        }
+    }
 }
 
 /// `apns-priority`.
@@ -94,7 +121,7 @@ pub enum Expiration {
 /// One notification: the headers and the JSON body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notification {
-    /// `apns-topic`: the app's bundle id (with a suffix for some push types).
+    /// `apns-topic`: the app's bundle id, with the suffix of the push type ([`PushType::topic_suffix`], for example `.voip`).
     pub topic: String,
     /// `apns-push-type`.
     pub push_type: PushType,
@@ -130,7 +157,7 @@ impl Notification {
 ///
 /// # Errors
 ///
-/// [`Error::InvalidInput`] when the device token, topic or provider token is not usable in the request, the payload is empty, or a background push does not use priority 5; [`Error::PayloadTooLarge`] when the payload is over 4096 bytes.
+/// [`Error::InvalidInput`] when the device token, topic or provider token is not usable in the request, the topic lacks the suffix its push type needs (`<bundle>.voip` for `VoIP`), the payload is empty, or a background push does not use priority 5; [`Error::PayloadTooLarge`] when the payload is over 5120 bytes for `VoIP` or 4096 bytes for the other push types.
 pub fn build_request(
     device_token: &str,
     environment: Environment,
@@ -144,6 +171,7 @@ pub fn build_request(
     if !is_header_safe(&notification.topic) {
         return Err(Error::InvalidInput("apns-topic is empty or not header-safe"));
     }
+    check_topic_suffix(notification)?;
     if notification.push_type == PushType::Background && notification.priority != Priority::PowerConsidering {
         return Err(Error::InvalidInput("a background push must use priority 5"));
     }
@@ -154,9 +182,10 @@ pub fn build_request(
             "apns-collapse-id is empty, longer than 64 bytes or not header-safe",
         ));
     }
-    if notification.payload.len() > MAX_PAYLOAD_LEN {
+    let max_payload = notification.push_type.max_payload_len();
+    if notification.payload.len() > max_payload {
         return Err(Error::PayloadTooLarge {
-            max: MAX_PAYLOAD_LEN,
+            max: max_payload,
             actual: notification.payload.len(),
         });
     }
@@ -190,6 +219,20 @@ pub fn build_request(
         headers,
         body: notification.payload.clone(),
     })
+}
+
+/// The topic is the bundle id plus the suffix of the push type; a bare bundle id would make APNs drop or refuse the push.
+fn check_topic_suffix(notification: &Notification) -> Result<(), Error> {
+    let Some(suffix) = notification.push_type.topic_suffix() else {
+        return Ok(());
+    };
+    let bundle = notification.topic.strip_suffix(suffix);
+    if bundle.is_none_or(str::is_empty) {
+        return Err(Error::InvalidInput(
+            "apns-topic must be the bundle id plus the suffix of the push type (for example .voip)",
+        ));
+    }
+    Ok(())
 }
 
 /// Hex only, so the token cannot add path segments or a query.

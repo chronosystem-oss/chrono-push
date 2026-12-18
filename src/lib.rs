@@ -17,6 +17,7 @@
 //! |---|---|
 //! | [`webpush`] | VAPID keys and tokens, `aes128gcm` encryption, the Web Push request (feature `webpush`) |
 //! | [`apns`] | `.p8` keys, provider tokens, the APNs request (feature `apns`) |
+//! | [`fcm`] | Google service account keys, access tokens, the FCM HTTP v1 request (feature `fcm`, off by default) |
 //! | [`policy`] | Which push service hosts an endpoint may point at |
 //! | [`outcome`] | What an answer means: delivered, expired, retry, key rejected, rejected |
 //!
@@ -24,7 +25,10 @@
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
-#![cfg_attr(not(any(feature = "webpush", feature = "apns")), allow(dead_code))]
+#![cfg_attr(
+    not(any(feature = "webpush", feature = "apns", feature = "fcm")),
+    allow(dead_code, unused_imports)
+)]
 
 // Used by the examples only; the library itself opens no connection.
 #[cfg(feature = "reqwest")]
@@ -33,11 +37,15 @@ use {reqwest as _, tokio as _};
 mod error;
 mod jwt;
 pub mod outcome;
+#[cfg(any(feature = "apns", feature = "fcm"))]
+mod pem;
 pub mod policy;
 mod request;
 
 #[cfg(feature = "apns")]
 pub mod apns;
+#[cfg(feature = "fcm")]
+pub mod fcm;
 #[cfg(feature = "webpush")]
 pub mod webpush;
 

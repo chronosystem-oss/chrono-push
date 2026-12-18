@@ -1,0 +1,54 @@
+
+== stress_answers_100k_classified_8_threads
+test stress_answers_100k_classified_8_threads ... STRESS PASS classify 100000 answers: expected=100000 ok=100000 threads=8 total_ms=8 per_op_us=0.1
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.01s
+             8372224  maximum resident set size
+
+== stress_apns_100k_requests_8_threads
+test stress_apns_100k_requests_8_threads ... STRESS PASS apns 100000 requests (alert and voip): expected=100000 ok=100000 threads=8 total_ms=20 per_op_us=0.2
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.04s
+            10092544  maximum resident set size
+
+== stress_fcm_100k_requests_8_threads
+test stress_fcm_100k_requests_8_threads ... STRESS PASS fcm 100000 requests: expected=100000 ok=100000 threads=8 total_ms=63 per_op_us=0.6
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.06s
+             9551872  maximum resident set size
+
+== stress_fcm_2000_rs256_assertions_8_threads
+test stress_fcm_2000_rs256_assertions_8_threads ... STRESS PASS fcm 2000 RS256 token requests: expected=2000 ok=2000 threads=8 total_ms=111 per_op_us=55.8
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.28s
+             8126464  maximum resident set size
+
+== stress_limit_apns_alert_4096_and_4097
+test stress_limit_apns_alert_4096_and_4097 ... STRESS PASS apns alert at the limit (4096): expected=10000 ok=10000 threads=1 total_ms=6 per_op_us=0.6
+STRESS PASS apns alert one byte over (4097): expected=10000 ok=10000 threads=1 total_ms=1 per_op_us=0.2
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.01s
+             6995968  maximum resident set size
+
+== stress_limit_apns_voip_5120_and_5121
+test stress_limit_apns_voip_5120_and_5121 ... STRESS PASS apns voip at the limit (5120): expected=10000 ok=10000 threads=1 total_ms=5 per_op_us=0.6
+STRESS PASS apns voip one byte over (5121): expected=10000 ok=10000 threads=1 total_ms=1 per_op_us=0.2
+STRESS PASS apns voip with a bare bundle id as topic: expected=10000 ok=10000 threads=1 total_ms=1 per_op_us=0.1
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.01s
+             6946816  maximum resident set size
+
+== stress_limit_fcm_4096_and_4097
+test stress_limit_fcm_4096_and_4097 ... STRESS PASS fcm at the limit (4096): expected=10000 ok=10000 threads=1 total_ms=24 per_op_us=2.5
+STRESS PASS fcm one byte over (4097): expected=10000 ok=10000 threads=1 total_ms=4 per_op_us=0.4
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.03s
+             7077888  maximum resident set size
+
+== stress_limit_webpush_3993_and_3994
+test stress_limit_webpush_3993_and_3994 ... STRESS PASS webpush at the limit (3993 bytes, body 4096): expected=10000 ok=10000 threads=1 total_ms=523 per_op_us=52.3
+STRESS PASS webpush one byte over (3994 bytes): expected=10000 ok=10000 threads=1 total_ms=219 per_op_us=21.9
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.77s
+             8273920  maximum resident set size
+
+== stress_webpush_100k_requests_8_threads
+test stress_webpush_100k_requests_8_threads ... STRESS PASS webpush 100000 requests: expected=100000 ok=100000 threads=8 total_ms=765 per_op_us=7.7
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.78s
+             9191424  maximum resident set size
+
+real	0m2.719s
+user	0m7.332s
+sys	0m1.245s

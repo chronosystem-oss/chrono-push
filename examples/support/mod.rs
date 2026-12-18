@@ -31,3 +31,11 @@ pub(crate) async fn send(request: Request) -> Result<Response, reqwest::Error> {
     let body = response.bytes().await?.to_vec();
     Ok(Response::new(status, headers, body))
 }
+
+/// The status and the start of the body, so a try shows what the service said. Error bodies carry a reason, not the token.
+#[allow(dead_code, reason = "live_probe prints its own table")]
+pub(crate) fn summary(response: &Response) -> String {
+    let body = String::from_utf8_lossy(&response.body);
+    let body: String = body.chars().take(200).collect();
+    format!("status {} {}", response.status, body.trim())
+}

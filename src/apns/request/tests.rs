@@ -187,3 +187,88 @@ fn debug_hides_the_device_token_and_the_provider_token() {
     assert!(!shown.contains(TOKEN));
     assert!(!shown.contains(JWT));
 }
+
+fn typed(push_type: PushType, topic: &str, payload: usize) -> Notification {
+    Notification {
+        push_type,
+        priority: if push_type == PushType::Background {
+            Priority::PowerConsidering
+        } else {
+            Priority::Immediate
+        },
+        ..Notification::new(topic, vec![b' '; payload])
+    }
+}
+
+#[test]
+fn each_push_type_needs_its_topic_suffix() {
+    let cases = [
+        (PushType::Voip, ".voip"),
+        (PushType::Location, ".location-query"),
+        (PushType::Complication, ".complication"),
+        (PushType::FileProvider, ".pushkit.fileprovider"),
+        (PushType::LiveActivity, ".push-type.liveactivity"),
+        (PushType::PushToTalk, ".voip-ptt"),
+    ];
+    for (push_type, suffix) in cases {
+        assert_eq!(push_type.topic_suffix(), Some(suffix));
+        let build =
+            |topic: &str| build_request(TOKEN, Environment::Production, JWT, &typed(push_type, topic, 2));
+        let request = build(&format!("com.example.app{suffix}")).unwrap();
+        assert_eq!(
+            request.header("apns-topic"),
+            Some(format!("com.example.app{suffix}").as_str())
+        );
+        assert!(
+            matches!(build("com.example.app"), Err(Error::InvalidInput(_))),
+            "{push_type:?} with a bare bundle id"
+        );
+        assert!(
+            matches!(build(suffix), Err(Error::InvalidInput(_))),
+            "{push_type:?} with no bundle id"
+        );
+    }
+}
+
+#[test]
+fn alert_background_and_mdm_topics_have_no_suffix_rule() {
+    for push_type in [PushType::Alert, PushType::Background, PushType::Mdm] {
+        assert_eq!(push_type.topic_suffix(), None);
+        let request = build_request(
+            TOKEN,
+            Environment::Production,
+            JWT,
+            &typed(push_type, "com.example.app", 2),
+        );
+        assert!(request.is_ok(), "{push_type:?}");
+    }
+}
+
+#[test]
+fn a_voip_push_may_carry_5120_bytes_and_the_others_4096() {
+    let voip = |size| typed(PushType::Voip, "com.example.app.voip", size);
+    assert!(build_request(TOKEN, Environment::Production, JWT, &voip(MAX_VOIP_PAYLOAD_LEN)).is_ok());
+    assert_eq!(
+        build_request(
+            TOKEN,
+            Environment::Production,
+            JWT,
+            &voip(MAX_VOIP_PAYLOAD_LEN + 1)
+        ),
+        Err(Error::PayloadTooLarge {
+            max: MAX_VOIP_PAYLOAD_LEN,
+            actual: MAX_VOIP_PAYLOAD_LEN + 1
+        })
+    );
+    assert_eq!(MAX_VOIP_PAYLOAD_LEN, 5_120);
+    let alert = typed(PushType::Alert, "com.example.app", MAX_PAYLOAD_LEN + 1);
+    assert_eq!(
+        build_request(TOKEN, Environment::Production, JWT, &alert),
+        Err(Error::PayloadTooLarge {
+            max: MAX_PAYLOAD_LEN,
+            actual: MAX_PAYLOAD_LEN + 1
+        })
+    );
+    let alert_at_voip_size = typed(PushType::Alert, "com.example.app", MAX_VOIP_PAYLOAD_LEN);
+    assert!(build_request(TOKEN, Environment::Production, JWT, &alert_at_voip_size).is_err());
+}

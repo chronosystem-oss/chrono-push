@@ -27,6 +27,7 @@ step "cargo clippy (warnings are errors)"
 cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo clippy --locked --lib --no-default-features --features webpush -- -D warnings
 cargo clippy --locked --lib --no-default-features --features apns -- -D warnings
+cargo clippy --locked --lib --no-default-features --features fcm -- -D warnings
 
 step "cargo test"
 cargo test --locked --all-features

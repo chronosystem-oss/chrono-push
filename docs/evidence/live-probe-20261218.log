@@ -1,0 +1,6 @@
+PROBE apns sandbox alert | endpoint=https://api.sandbox.push.apple.com | status=403 | body={"reason":"InvalidProviderToken"} | outcome=KeyRejected
+PROBE apns sandbox voip | endpoint=https://api.sandbox.push.apple.com | status=403 | body={"reason":"InvalidProviderToken"} | outcome=KeyRejected
+PROBE google token endpoint | endpoint=https://oauth2.googleapis.com | status=400 | body={"error":"invalid_grant","error_description":"Invalid grant: account not found"} | outcome=Err(invalid response: the token endpoint refused the request)
+PROBE fcm messages:send with a fake bearer | endpoint=https://fcm.googleapis.com | status=401 | body={  "error": {    "code": 401,    "message": "Request had invalid authentication credentials. Expected OAuth 2 access token, login cookie or other valid authentication credential. See https://developer | outcome=KeyRejected
+PROBE webpush fcm.googleapis.com | endpoint=https://fcm.googleapis.com | status=410 | body=push subscription has unsubscribed or expired. | outcome=Expired("gone")
+PROBE webpush mozilla autopush | endpoint=https://updates.push.services.mozilla.com | status=404 | body= | outcome=Expired("gone")
