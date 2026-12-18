@@ -39,6 +39,10 @@ required-features = ["reqwest", "apns"]
 name = "fcm_send"
 required-features = ["reqwest", "fcm"]
 
+[[example]]
+name = "live_probe"
+required-features = ["reqwest", "webpush", "apns", "fcm"]
+
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
