@@ -115,9 +115,10 @@ let outcome = fcm::classify(&response);
 | APNs | その他 | 理由付きの `Rejected` |
 | FCM | 2xx | `Delivered` |
 | FCM | `UNREGISTERED` (404) | `Expired("unregistered")` |
-| FCM | `UNAVAILABLE` (503)・`INTERNAL` (500)・`QUOTA_EXCEEDED` (429)・コード無しの 429 と 5xx | `Retry` (`Retry-After` の秒を読む) |
-| FCM | `THIRD_PARTY_AUTH_ERROR` (401)・401 全部・下のコード以外の 403 | `KeyRejected` |
-| FCM | `INVALID_ARGUMENT` (400)・`SENDER_ID_MISMATCH` (403)・`THIRD_PARTY_PERMISSION_DENIED` (403)・その他 | コード付きの `Rejected` |
+| FCM | `UNAVAILABLE` (503)・`INTERNAL` (500)・コード無しの 429 と 5xx | `Retry` (`Retry-After` の秒を読む) |
+| FCM | `QUOTA_EXCEEDED` (429) | `Retry` (`Retry-After` か 60 秒) |
+| FCM | `THIRD_PARTY_AUTH_ERROR` (401)・401 全部 | `KeyRejected` (アクセストークンを捨てて取り直す) |
+| FCM | `INVALID_ARGUMENT` (400)・`SENDER_ID_MISMATCH` (403)・`THIRD_PARTY_PERMISSION_DENIED` (403)・コード無しの 403・その他 | コード付きの `Rejected` |
 
 `UNREGISTERED` の無い 404 (たとえば project id の誤り) は `Rejected` です。設定の誤りでトークンを消さないためです。`SENDER_ID_MISMATCH` も同じ理由で `Rejected` にしています。
 

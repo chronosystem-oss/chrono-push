@@ -19,7 +19,7 @@ use crate::error::Error;
 use crate::jwt::sign_rs256;
 use crate::request::{Method, Request, Response, is_header_safe};
 
-/// A token is fetched again this long before it expires.
+/// A token is fetched again this long before it expires, or half of its life when that is shorter.
 pub const REFRESH_MARGIN_SECS: i64 = 5 * 60;
 
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
@@ -29,6 +29,7 @@ const GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 pub struct AccessToken {
     token: Zeroizing<String>,
     expires_at: i64,
+    margin_secs: i64,
 }
 
 impl AccessToken {
@@ -44,10 +45,11 @@ impl AccessToken {
         self.expires_at
     }
 
-    /// Whether the token is still good for sending, that is more than [`REFRESH_MARGIN_SECS`] from its end.
+    /// Whether the token is still good for sending, that is more than [`REFRESH_MARGIN_SECS`] from its end
+    /// (half of its life when it lives less than twice that, so a short token is not stale from the start).
     #[must_use]
     pub fn is_fresh(&self, now_unix: i64) -> bool {
-        now_unix < self.expires_at.saturating_sub(REFRESH_MARGIN_SECS)
+        now_unix < self.expires_at.saturating_sub(self.margin_secs)
     }
 }
 
@@ -91,6 +93,9 @@ impl TokenCache {
 
 /// The request that exchanges a signed assertion for an access token with the scope
 /// [`SCOPE`]. The assertion is valid for [`ASSERTION_LIFETIME_SECS`] from `now_unix`.
+///
+/// The signed assertion is in `Request::body`, which is a plain `Vec<u8>` and is not wiped when dropped.
+/// It is good for one hour, so do not log the request, and drop it once it is sent.
 ///
 /// # Errors
 ///
@@ -162,6 +167,7 @@ pub fn parse_token_response(response: &Response, now_unix: i64) -> Result<Access
     Ok(AccessToken {
         token,
         expires_at: now_unix.saturating_add(expires_in),
+        margin_secs: REFRESH_MARGIN_SECS.min(expires_in / 2),
     })
 }
 

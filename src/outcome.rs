@@ -19,6 +19,9 @@ use crate::request::Response;
 pub const MAX_BODY_BYTES: usize = 65_536;
 #[cfg(any(feature = "apns", feature = "fcm"))]
 const MAX_REASON_CHARS: usize = 64;
+/// How long to wait after `QUOTA_EXCEEDED` when FCM gave no `Retry-After`.
+#[cfg(feature = "fcm")]
+const QUOTA_RETRY_AFTER: Duration = Duration::from_secs(60);
 
 /// The meaning of one answer. The product decides what to do: delete the row, queue a retry, alert an operator.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,13 +36,13 @@ pub enum Outcome {
         /// The delay the service asked for, when it sent `Retry-After` in seconds.
         after: Option<Duration>,
     },
-    /// The service refused our credentials (401 or 403 for Web Push, 403 for APNs). Retrying will not help until the key or token is fixed.
+    /// The service refused our credentials (401 or 403 for Web Push, 403 for APNs, 401 for FCM). Retrying will not help until the key or token is fixed.
     KeyRejected,
     /// The request itself was refused. Do not retry the same request.
     Rejected {
         /// The HTTP status.
         status: u16,
-        /// The APNs `reason`, when there is one.
+        /// The APNs `reason` or the FCM `errorCode` (or `status`), when there is one.
         reason: Option<String>,
     },
 }
@@ -115,11 +118,16 @@ pub fn classify_apns(response: &Response) -> Outcome {
 /// |---|---|
 /// | 2xx | `Delivered` |
 /// | `UNREGISTERED` (404) | `Expired("unregistered")` |
-/// | `UNAVAILABLE` (503), `INTERNAL` (500), `QUOTA_EXCEEDED` (429) | `Retry` with `Retry-After` |
-/// | `THIRD_PARTY_AUTH_ERROR` (401), 401, or 403 other than the codes below | `KeyRejected` |
+/// | `UNAVAILABLE` (503), `INTERNAL` (500) | `Retry` with `Retry-After` |
+/// | `QUOTA_EXCEEDED` (429) | `Retry` with `Retry-After`, or 60 seconds when the answer has none |
+/// | `THIRD_PARTY_AUTH_ERROR` (401), or a 401 | `KeyRejected` |
 /// | `INVALID_ARGUMENT` (400), `SENDER_ID_MISMATCH` (403), `THIRD_PARTY_PERMISSION_DENIED` (403) | `Rejected` with the code |
 /// | 429, 5xx without a code | `Retry` |
-/// | anything else, including a bare 404 | `Rejected` |
+/// | anything else, including a bare 404 and a 403 without a code | `Rejected` |
+///
+/// Only a 401 is `KeyRejected`: the product drops its access token and fetches a new one. A 403 without a
+/// code (for example the Firebase Cloud Messaging API is off for the project) would repeat after a new
+/// token, so it is `Rejected` and an operator has to look at it.
 ///
 /// A 404 without `UNREGISTERED` is `Rejected`, not `Expired`: it can mean a wrong project id, and the
 /// token must not be deleted for that. `SENDER_ID_MISMATCH` is `Rejected` for the same reason: the token
@@ -132,13 +140,16 @@ pub fn classify_fcm(response: &Response) -> Outcome {
     match (response.status, code.as_deref()) {
         (200..=299, _) => Outcome::Delivered,
         (_, Some("UNREGISTERED")) => Outcome::Expired("unregistered"),
-        (_, Some("UNAVAILABLE" | "INTERNAL" | "QUOTA_EXCEEDED")) | (429 | 500..=599, _) => Outcome::Retry {
+        (_, Some("QUOTA_EXCEEDED")) => Outcome::Retry {
+            after: Some(retry_after(response).unwrap_or(QUOTA_RETRY_AFTER)),
+        },
+        (_, Some("UNAVAILABLE" | "INTERNAL")) | (429 | 500..=599, _) => Outcome::Retry {
             after: retry_after(response),
         },
         (403, Some("SENDER_ID_MISMATCH" | "THIRD_PARTY_PERMISSION_DENIED")) => {
             Outcome::Rejected { status: 403, reason }
         }
-        (_, Some("THIRD_PARTY_AUTH_ERROR")) | (401 | 403, _) => Outcome::KeyRejected,
+        (_, Some("THIRD_PARTY_AUTH_ERROR")) | (401, _) => Outcome::KeyRejected,
         (status, _) => Outcome::Rejected { status, reason },
     }
 }
@@ -422,17 +433,29 @@ mod tests {
             classify_fcm(&fcm_answer(404, "NOT_FOUND", Some("UNREGISTERED"))),
             Outcome::Expired("unregistered")
         );
-        for (status, text, code) in [
-            (503, "UNAVAILABLE", "UNAVAILABLE"),
-            (500, "INTERNAL", "INTERNAL"),
-            (429, "RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED"),
-        ] {
+        for (status, text, code) in [(503, "UNAVAILABLE", "UNAVAILABLE"), (500, "INTERNAL", "INTERNAL")] {
             assert_eq!(
                 classify_fcm(&fcm_answer(status, text, Some(code))),
                 Outcome::Retry { after: None },
                 "{code}"
             );
         }
+        assert_eq!(
+            classify_fcm(&fcm_answer(429, "RESOURCE_EXHAUSTED", Some("QUOTA_EXCEEDED"))),
+            Outcome::Retry {
+                after: Some(Duration::from_secs(60))
+            }
+        );
+        assert_eq!(
+            classify_fcm(&Response::new(
+                429,
+                vec![("Retry-After".into(), "7".into())],
+                fcm_answer(429, "RESOURCE_EXHAUSTED", Some("QUOTA_EXCEEDED")).body
+            )),
+            Outcome::Retry {
+                after: Some(Duration::from_secs(7))
+            }
+        );
         assert_eq!(
             classify_fcm(&fcm_answer(
                 401,
@@ -469,9 +492,18 @@ mod tests {
         assert_eq!(classify_fcm(&answer(401)), Outcome::KeyRejected);
         assert_eq!(
             classify_fcm(&fcm_answer(403, "PERMISSION_DENIED", None)),
-            Outcome::KeyRejected
+            Outcome::Rejected {
+                status: 403,
+                reason: Some("PERMISSION_DENIED".into())
+            }
         );
-        assert_eq!(classify_fcm(&answer(403)), Outcome::KeyRejected);
+        assert_eq!(
+            classify_fcm(&answer(403)),
+            Outcome::Rejected {
+                status: 403,
+                reason: None
+            }
+        );
         for status in [429, 500, 502, 503, 599] {
             assert_eq!(
                 classify_fcm(&answer(status)),

@@ -79,6 +79,8 @@ fn reserved_and_empty_data_keys_are_refused() {
         "google.a",
         "google.",
         "gcm.notification.title",
+        "gcm",
+        "gcm.other",
     ] {
         let message = Message::data(pairs(&[(key, "v")]));
         assert!(
@@ -86,7 +88,7 @@ fn reserved_and_empty_data_keys_are_refused() {
             "{key:?}"
         );
     }
-    for key in ["fromage", "message", "googleapis", "gcm.other", "type"] {
+    for key in ["fromage", "message", "googleapis", "gcmx", "type"] {
         assert!(Message::data(pairs(&[(key, "v")])).to_json().is_ok(), "{key:?}");
     }
 }

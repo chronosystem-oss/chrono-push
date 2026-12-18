@@ -28,6 +28,7 @@ fn token(expires_at: i64) -> AccessToken {
     AccessToken {
         token: Zeroizing::new("ya29.abc".to_string()),
         expires_at,
+        margin_secs: REFRESH_MARGIN_SECS,
     }
 }
 
@@ -187,6 +188,17 @@ fn a_token_is_fresh_until_five_minutes_before_its_end() {
     assert!(!token.is_fresh(NOW + 3_600 - REFRESH_MARGIN_SECS));
     assert!(!token.is_fresh(NOW + 3_600));
     assert!(!token.is_fresh(NOW + 7_200));
+}
+
+#[test]
+fn a_short_token_is_refreshed_at_half_of_its_life() {
+    let short = parse_token_response(&answer(200, r#"{"access_token":"t","expires_in":100}"#), NOW).unwrap();
+    assert!(short.is_fresh(NOW));
+    assert!(short.is_fresh(NOW + 49));
+    assert!(!short.is_fresh(NOW + 50));
+    let long = parse_token_response(&answer(200, r#"{"access_token":"t","expires_in":3600}"#), NOW).unwrap();
+    assert!(long.is_fresh(NOW + 3_600 - REFRESH_MARGIN_SECS - 1));
+    assert!(!long.is_fresh(NOW + 3_600 - REFRESH_MARGIN_SECS));
 }
 
 #[test]

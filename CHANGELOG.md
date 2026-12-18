@@ -5,6 +5,7 @@
 - APNs: `build_request` checks the topic suffix of each push type (`.voip`, `.location-query`, `.complication`, `.pushkit.fileprovider`, `.push-type.liveactivity`, `.voip-ptt`) and returns `Error::InvalidInput` for a bare bundle id. `PushType::topic_suffix` and `PushType::max_payload_len` are public.
 - APNs: a `VoIP` body may be 5120 bytes (`MAX_VOIP_PAYLOAD_LEN`); the other push types stay at 4096. `Error::PayloadTooLarge` reports the limit of the push type.
 - Add the `fcm` feature (off by default): `ServiceAccountKey`, `build_token_request`, `parse_token_response`, `AccessToken`, `TokenCache`, `Message`, `fcm::build_request` for HTTP v1 `messages:send`, and `outcome::classify_fcm`. Crypto stays aws-lc-rs (RS256); no new crate.
+- FCM: only a 401 is `KeyRejected`; a 403 without an error code is `Rejected` so a disabled API does not loop on new tokens. `QUOTA_EXCEEDED` retries after `Retry-After` or 60 seconds. Data keys `gcm` and `gcm.*` are refused. A short-lived `AccessToken` is refreshed at half of its life.
 - Add `Error::InvalidResponse`, for an answer that cannot be used (the token endpoint).
 - `scripts/check.sh` runs clippy for the `fcm`-only feature set.
 - Use the shared open-source signature header (SPDX `MIT OR Apache-2.0`, no reservation of rights) and check it with `scripts/check_source_signatures.py`.

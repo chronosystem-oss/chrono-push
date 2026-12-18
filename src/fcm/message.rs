@@ -63,7 +63,7 @@ impl Notification {
 /// One message: data for the app, or a notification for the system, or both.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Message {
-    /// `data`: string keys and values for the app. Not the reserved keys `from`, `message_type`, `google.*` and `gcm.notification.*`.
+    /// `data`: string keys and values for the app. Not the reserved keys `from`, `message_type`, `gcm`, `google.*` and `gcm.*`.
     pub data: BTreeMap<String, String>,
     /// `notification`.
     pub notification: Option<Notification>,
@@ -86,6 +86,9 @@ impl Message {
     }
 
     /// An incoming call: data only, priority `HIGH` and a time to live of 0, so a call that cannot reach the device is dropped and does not ring late.
+    ///
+    /// Android lowers the priority of high priority messages that do not end in a notification the user can
+    /// see. The app must show a full-screen incoming call notification when this message arrives.
     #[must_use]
     pub fn call<I: IntoIterator<Item = (String, String)>>(data: I) -> Self {
         Self {
@@ -113,7 +116,7 @@ impl Message {
         for (key, value) in &self.data {
             if !is_allowed_data_key(key) {
                 return Err(Error::InvalidInput(
-                    "a data key is empty or reserved (from, message_type, google.*, gcm.notification.*)",
+                    "a data key is empty or reserved (from, message_type, gcm, google.*, gcm.*)",
                 ));
             }
             size += key.len() + value.len();
@@ -170,7 +173,8 @@ fn is_allowed_data_key(key: &str) -> bool {
         && key != "from"
         && key != "message_type"
         && !key.starts_with("google.")
-        && !key.starts_with("gcm.notification.")
+        && key != "gcm"
+        && !key.starts_with("gcm.")
 }
 
 #[cfg(test)]
