@@ -3,7 +3,8 @@
  * payload.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 //! The JSON body of a notification.
@@ -30,6 +31,7 @@ pub struct Payload {
 
 impl Payload {
     /// An empty payload.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -86,6 +88,10 @@ impl Payload {
     }
 
     /// The JSON bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`] when a custom key is empty or reserved by APNs, or the payload is not valid JSON.
     pub fn to_vec(&self) -> Result<Vec<u8>, Error> {
         let mut aps = Map::new();
         let mut alert = Map::new();
@@ -118,14 +124,11 @@ impl Payload {
         root.insert("aps".into(), Value::Object(aps));
         for (name, value) in &self.custom {
             if name == "aps" || name.is_empty() {
-                return Err(Error::InvalidInput(
-                    "custom payload key is reserved or empty",
-                ));
+                return Err(Error::InvalidInput("custom payload key is reserved or empty"));
             }
             root.insert(name.clone(), value.clone());
         }
-        serde_json::to_vec(&Value::Object(root))
-            .map_err(|_| Error::InvalidInput("payload is not valid JSON"))
+        serde_json::to_vec(&Value::Object(root)).map_err(|_| Error::InvalidInput("payload is not valid JSON"))
     }
 }
 
@@ -160,10 +163,7 @@ mod tests {
     #[test]
     fn plain_text_alerts_and_background_pushes() {
         let text = json_of(&Payload::new().alert_text("Hi", "There"));
-        assert_eq!(
-            text["aps"]["alert"],
-            json!({ "title": "Hi", "body": "There" })
-        );
+        assert_eq!(text["aps"]["alert"], json!({ "title": "Hi", "body": "There" }));
         let background = json_of(&Payload::new().content_available());
         assert_eq!(background, json!({ "aps": { "content-available": 1 } }));
         assert_eq!(json_of(&Payload::new()), json!({ "aps": {} }));

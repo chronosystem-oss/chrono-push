@@ -3,13 +3,12 @@
  * tests.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 use aws_lc_rs::rand::SystemRandom;
-use aws_lc_rs::signature::{
-    ECDSA_P256_SHA256_FIXED, EcdsaKeyPair, KeyPair as _, UnparsedPublicKey,
-};
+use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, EcdsaKeyPair, KeyPair as _, UnparsedPublicKey};
 use serde_json::Value;
 
 use super::*;
@@ -24,10 +23,8 @@ struct Fixture {
 
 fn fixture() -> Fixture {
     let document =
-        EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &SystemRandom::new())
-            .unwrap();
-    let pair =
-        EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, document.as_ref()).unwrap();
+        EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &SystemRandom::new()).unwrap();
+    let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, document.as_ref()).unwrap();
     let encoded = STANDARD.encode(document.as_ref());
     let wrapped: Vec<&str> = encoded
         .as_bytes()
@@ -56,8 +53,7 @@ fn provider(fixture: &Fixture) -> ProviderToken {
 fn parts(token: &str) -> (Value, Value, String, Vec<u8>) {
     let parts: Vec<&str> = token.split('.').collect();
     assert_eq!(parts.len(), 3);
-    let json =
-        |part: &str| serde_json::from_slice::<Value>(&decode_base64_url(part).unwrap()).unwrap();
+    let json = |part: &str| serde_json::from_slice::<Value>(&decode_base64_url(part).unwrap()).unwrap();
     (
         json(parts[0]),
         json(parts[1]),
@@ -99,21 +95,11 @@ fn the_token_has_the_es256_header_with_the_key_id_and_the_team_claims() {
     let mut token = provider(&fixture);
     let jwt = token.get(NOW).unwrap().to_string();
     let (header, claims, signing_input, signature) = parts(&jwt);
-    assert_eq!(
-        header,
-        serde_json::json!({ "alg": "ES256", "kid": "ABC123DEFG" })
-    );
-    assert_eq!(
-        claims,
-        serde_json::json!({ "iss": "TEAM123456", "iat": NOW })
-    );
+    assert_eq!(header, serde_json::json!({ "alg": "ES256", "kid": "ABC123DEFG" }));
+    assert_eq!(claims, serde_json::json!({ "iss": "TEAM123456", "iat": NOW }));
     assert_eq!(signature.len(), 64);
     let verifier = UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, &fixture.public);
-    assert!(
-        verifier
-            .verify(signing_input.as_bytes(), &signature)
-            .is_ok()
-    );
+    assert!(verifier.verify(signing_input.as_bytes(), &signature).is_ok());
     assert!(verifier.verify(b"other", &signature).is_err());
 }
 

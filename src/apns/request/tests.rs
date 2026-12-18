@@ -3,7 +3,8 @@
  * tests.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 use super::*;
@@ -120,15 +121,7 @@ fn a_device_token_that_is_not_hex_cannot_reach_the_path() {
             "{token:?}"
         );
     }
-    assert!(
-        build_request(
-            &"a".repeat(200),
-            Environment::Production,
-            JWT,
-            &notification()
-        )
-        .is_ok()
-    );
+    assert!(build_request(&"a".repeat(200), Environment::Production, JWT, &notification()).is_ok());
 }
 
 #[test]
@@ -138,15 +131,7 @@ fn headers_that_could_split_the_request_are_refused() {
         ..notification()
     };
     assert!(build_request(TOKEN, Environment::Production, JWT, &with_topic("")).is_err());
-    assert!(
-        build_request(
-            TOKEN,
-            Environment::Production,
-            JWT,
-            &with_topic("app\r\nX: y")
-        )
-        .is_err()
-    );
+    assert!(build_request(TOKEN, Environment::Production, JWT, &with_topic("app\r\nX: y")).is_err());
     let with_collapse = |id: &str| Notification {
         collapse_id: Some(id.into()),
         ..notification()

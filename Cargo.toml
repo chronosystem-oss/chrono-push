@@ -32,3 +32,16 @@ required-features = ["reqwest", "webpush"]
 [[example]]
 name = "apns_send"
 required-features = ["reqwest", "apns"]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"

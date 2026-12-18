@@ -3,7 +3,8 @@
  * tests.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 use super::*;
@@ -42,19 +43,11 @@ fn the_request_has_the_endpoint_the_headers_and_an_encrypted_body() {
         request.url,
         "https://updates.push.services.mozilla.com/wpush/v2/abc"
     );
-    assert!(
-        request
-            .header("authorization")
-            .unwrap()
-            .starts_with("vapid t=")
-    );
+    assert!(request.header("authorization").unwrap().starts_with("vapid t="));
     assert_eq!(request.header("TTL"), Some("86400"));
     assert_eq!(request.header("Urgency"), Some("normal"));
     assert_eq!(request.header("Content-Encoding"), Some("aes128gcm"));
-    assert_eq!(
-        request.header("Content-Type"),
-        Some("application/octet-stream")
-    );
+    assert_eq!(request.header("Content-Type"), Some("application/octet-stream"));
     assert_eq!(request.header("Topic"), None);
     assert_eq!(request.body.len(), crate::webpush::HEADER_LEN + 5 + 1 + 16);
     assert!(!request.body.windows(5).any(|window| window == b"hello"));
@@ -86,14 +79,7 @@ fn ttl_urgency_and_topic_are_sent_as_given() {
 #[test]
 fn a_bad_topic_is_refused() {
     let too_long = "a".repeat(33);
-    for topic in [
-        "",
-        "a b",
-        "a\r\nX: y",
-        "ab+cd",
-        too_long.as_str(),
-        "caf\u{e9}",
-    ] {
+    for topic in ["", "a b", "a\r\nX: y", "ab+cd", too_long.as_str(), "caf\u{e9}"] {
         let options = Options {
             topic: Some(topic.to_string()),
             ..Options::default()
@@ -117,10 +103,7 @@ fn padding_and_an_oversized_message_are_checked() {
         ..Options::default()
     })
     .unwrap();
-    assert_eq!(
-        padded.body.len(),
-        crate::webpush::HEADER_LEN + 5 + 1 + 50 + 16
-    );
+    assert_eq!(padded.body.len(), crate::webpush::HEADER_LEN + 5 + 1 + 50 + 16);
     let key = VapidKey::generate().unwrap();
     let huge = vec![b'a'; MAX_PLAINTEXT_LEN + 1];
     let result = build_request(
@@ -146,8 +129,7 @@ fn the_audience_of_the_vapid_token_is_the_origin_of_the_endpoint() {
         .next()
         .unwrap();
     let claims: serde_json::Value =
-        serde_json::from_slice(&decode_base64_url(token.split('.').nth(1).unwrap()).unwrap())
-            .unwrap();
+        serde_json::from_slice(&decode_base64_url(token.split('.').nth(1).unwrap()).unwrap()).unwrap();
     assert_eq!(claims["aud"], "https://updates.push.services.mozilla.com");
 }
 

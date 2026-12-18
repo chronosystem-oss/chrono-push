@@ -3,7 +3,8 @@
  * policy.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 //! Which push services an endpoint may point at (design 81 section 4).
@@ -65,16 +66,19 @@ pub struct Endpoint {
 
 impl Endpoint {
     /// The normal-form URL to send to.
+    #[must_use]
     pub fn url(&self) -> &str {
         &self.url
     }
 
     /// The lower-case host name.
+    #[must_use]
     pub fn host(&self) -> &str {
         &self.host
     }
 
     /// `https://host`, the audience of a VAPID token. The port is always 443 so it is never written.
+    #[must_use]
     pub fn origin(&self) -> String {
         format!("https://{}", self.host)
     }
@@ -87,6 +91,7 @@ impl fmt::Debug for Endpoint {
 }
 
 /// Whether a lower-case host name is on the allow list. The suffixes need at least one label in front.
+#[must_use]
 pub fn is_allowed_host(host: &str) -> bool {
     EXACT_HOSTS.contains(&host)
         || HOST_SUFFIXES
@@ -95,6 +100,10 @@ pub fn is_allowed_host(host: &str) -> bool {
 }
 
 /// Checks an endpoint and returns it in normal form. No DNS lookup is made.
+///
+/// # Errors
+///
+/// [`PolicyError`] when the endpoint is not a URL, is longer than the limit, is not `https`, uses a port other than 443, carries user information, names an IP address or points at a host outside the allowed push services.
 pub fn check_endpoint(endpoint: &str) -> Result<Endpoint, PolicyError> {
     if endpoint.len() > MAX_ENDPOINT_LEN {
         return Err(PolicyError::TooLong);
@@ -141,9 +150,10 @@ fn check_host_name(host: &str) -> Result<(), PolicyError> {
         return Err(PolicyError::Malformed);
     }
     let labels: Vec<&str> = host.split('.').collect();
-    if labels.iter().any(|label| {
-        label.is_empty() || label.len() > 63 || label.starts_with('-') || label.ends_with('-')
-    }) {
+    if labels
+        .iter()
+        .any(|label| label.is_empty() || label.len() > 63 || label.starts_with('-') || label.ends_with('-'))
+    {
         return Err(PolicyError::Malformed);
     }
     // 127.1, 2130706433 and 0x7f.1 are all read as IPv4 when the last label is numeric

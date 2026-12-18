@@ -3,7 +3,8 @@
  * outcome.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 //! What a push service's answer means for the product (design 81 section 4).
@@ -45,11 +46,13 @@ pub enum Outcome {
 
 impl Outcome {
     /// The outcome when no answer came back (connect error, timeout, reset). Same as a 5xx.
+    #[must_use]
     pub fn transport_failure() -> Self {
         Self::Retry { after: None }
     }
 
     /// Whether the same request may be sent again later.
+    #[must_use]
     pub fn is_retryable(&self) -> bool {
         matches!(self, Self::Retry { .. })
     }
@@ -65,6 +68,7 @@ impl Outcome {
 /// | 401, 403 | `KeyRejected` (the VAPID key) |
 /// | anything else | `Rejected` |
 #[cfg(feature = "webpush")]
+#[must_use]
 pub fn classify_webpush(response: &Response) -> Outcome {
     match response.status {
         200..=299 => Outcome::Delivered,
@@ -73,10 +77,7 @@ pub fn classify_webpush(response: &Response) -> Outcome {
             after: retry_after(response),
         },
         401 | 403 => Outcome::KeyRejected,
-        status => Outcome::Rejected {
-            status,
-            reason: None,
-        },
+        status => Outcome::Rejected { status, reason: None },
     }
 }
 
@@ -91,6 +92,7 @@ pub fn classify_webpush(response: &Response) -> Outcome {
 /// | 429, 5xx | `Retry` |
 /// | anything else | `Rejected` with the `reason` |
 #[cfg(feature = "apns")]
+#[must_use]
 pub fn classify_apns(response: &Response) -> Outcome {
     let reason = read_reason(&response.body);
     match (response.status, reason.as_deref()) {
@@ -126,7 +128,7 @@ fn read_reason(body: &[u8]) -> Option<String> {
     let printable = reason
         .chars()
         .take(MAX_REASON_CHARS)
-        .filter(|c| c.is_ascii_alphanumeric())
+        .filter(char::is_ascii_alphanumeric)
         .collect::<String>();
     (!printable.is_empty()).then_some(printable)
 }
@@ -146,22 +148,14 @@ mod tests {
 
     #[cfg(feature = "apns")]
     fn apns_answer(status: u16, reason: &str) -> Response {
-        Response::new(
-            status,
-            vec![],
-            format!(r#"{{"reason":"{reason}"}}"#).into_bytes(),
-        )
+        Response::new(status, vec![], format!(r#"{{"reason":"{reason}"}}"#).into_bytes())
     }
 
     #[cfg(feature = "webpush")]
     #[test]
     fn the_table_of_web_push_answers() {
         for status in [200, 201, 202, 204] {
-            assert_eq!(
-                classify_webpush(&answer(status)),
-                Outcome::Delivered,
-                "{status}"
-            );
+            assert_eq!(classify_webpush(&answer(status)), Outcome::Delivered, "{status}");
         }
         for status in [404, 410] {
             assert_eq!(
@@ -187,10 +181,7 @@ mod tests {
         for status in [301, 400, 405, 406, 413, 415, 422] {
             assert_eq!(
                 classify_webpush(&answer(status)),
-                Outcome::Rejected {
-                    status,
-                    reason: None
-                },
+                Outcome::Rejected { status, reason: None },
                 "{status}"
             );
         }
@@ -233,10 +224,7 @@ mod tests {
             classify_apns(&apns_answer(410, "Unregistered")),
             Outcome::Expired("unregistered")
         );
-        assert_eq!(
-            classify_apns(&answer(410)),
-            Outcome::Expired("unregistered")
-        );
+        assert_eq!(classify_apns(&answer(410)), Outcome::Expired("unregistered"));
         assert_eq!(
             classify_apns(&apns_answer(400, "Unregistered")),
             Outcome::Expired("unregistered")
@@ -322,8 +310,7 @@ mod tests {
     fn an_apns_reason_is_cut_to_short_letters_and_digits() {
         let long = format!("{}\n<script>", "A".repeat(200));
         let Outcome::Rejected {
-            reason: Some(reason),
-            ..
+            reason: Some(reason), ..
         } = classify_apns(&apns_answer(400, &long.replace('\n', "")))
         else {
             panic!("expected a rejection with a reason");

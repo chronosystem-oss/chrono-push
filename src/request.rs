@@ -3,7 +3,8 @@
  * request.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 //! The request to send and the response to classify. Neither type does any I/O.
@@ -19,6 +20,7 @@ pub enum Method {
 
 impl Method {
     /// The method name in upper case.
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Post => "POST",
@@ -44,6 +46,7 @@ pub struct Request {
 
 impl Request {
     /// The first header with this name, compared without regard to case.
+    #[must_use]
     pub fn header(&self, name: &str) -> Option<&str> {
         find_header(&self.headers, name)
     }
@@ -76,6 +79,7 @@ pub struct Response {
 
 impl Response {
     /// Builds a response from its parts.
+    #[must_use]
     pub fn new(status: u16, headers: Vec<(String, String)>, body: Vec<u8>) -> Self {
         Self {
             status,
@@ -85,6 +89,7 @@ impl Response {
     }
 
     /// The first header with this name, compared without regard to case.
+    #[must_use]
     pub fn header(&self, name: &str) -> Option<&str> {
         find_header(&self.headers, name)
     }

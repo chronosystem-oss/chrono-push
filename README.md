@@ -1,5 +1,7 @@
 # chrono-push
 
+English | [日本語](README.ja.md)
+
 A Rust library that builds the requests for Web Push and APNs and tells you what the answers mean. It does no I/O: you send the request with your own HTTP client, behind your own egress rules.
 
 Status: early development (version 0.1). The API may still change before 1.0. chrono-push is not on crates.io; depend on it by git and pin a commit (the toolchain is pinned in `rust-toolchain.toml`).
@@ -88,14 +90,13 @@ To try it against a real service: `cargo run --example webpush_send --features r
 
 ## Development
 
+The gate runs locally; GitHub Actions are not used. Install it once with `lefthook install`: pre-commit checks signature headers, `cargo fmt` and clippy, and pre-push runs `scripts/check.sh` (signature headers, fmt, clippy with every feature set, test, doc, deny). See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ```sh
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-cargo deny check
+scripts/check.sh
 ```
 
-The Web Push encryption is checked against the values of RFC 8291 appendix A. lefthook runs the first two before each commit (`lefthook install`).
+The Web Push encryption is checked against the values of RFC 8291 appendix A.
 
 ## License
 

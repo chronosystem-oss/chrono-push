@@ -3,7 +3,8 @@
  * apns_flow.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 //! The public APNs API end to end: a provider token from a `.p8` key, a request, an answer.
@@ -21,8 +22,7 @@ const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789a
 
 fn p8() -> String {
     let document =
-        EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &SystemRandom::new())
-            .unwrap();
+        EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &SystemRandom::new()).unwrap();
     format!(
         "-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n",
         STANDARD.encode(document.as_ref())
@@ -31,12 +31,8 @@ fn p8() -> String {
 
 #[test]
 fn a_p8_key_a_provider_token_and_a_payload_make_a_request() {
-    let mut provider = ProviderToken::new(
-        ApnsKey::from_pem(&p8()).unwrap(),
-        "ABC123DEFG",
-        "TEAM123456",
-    )
-    .unwrap();
+    let mut provider =
+        ProviderToken::new(ApnsKey::from_pem(&p8()).unwrap(), "ABC123DEFG", "TEAM123456").unwrap();
     let jwt = provider.get(1_800_000_000).unwrap().to_string();
     let payload = Payload::new()
         .alert_loc_keys("t.key", "b.key")
@@ -63,11 +59,7 @@ fn a_p8_key_a_provider_token_and_a_payload_make_a_request() {
 #[test]
 fn answers_are_classified_through_the_public_function() {
     let answer = |status: u16, reason: &str| {
-        Response::new(
-            status,
-            vec![],
-            format!(r#"{{"reason":"{reason}"}}"#).into_bytes(),
-        )
+        Response::new(status, vec![], format!(r#"{{"reason":"{reason}"}}"#).into_bytes())
     };
     assert_eq!(apns::classify(&answer(200, "")), Outcome::Delivered);
     assert_eq!(

@@ -3,7 +3,8 @@
  * request.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 //! The `POST /3/device/<token>` request.
@@ -12,7 +13,7 @@ use super::environment::Environment;
 use crate::error::Error;
 use crate::request::{Method, Request, is_header_safe};
 
-/// The largest body this crate builds, in bytes. APNs takes 5120 for VoIP; the design keeps one limit.
+/// The largest body this crate builds, in bytes. APNs takes 5120 for `VoIP`; the design keeps one limit.
 pub const MAX_PAYLOAD_LEN: usize = 4_096;
 const MAX_COLLAPSE_ID_LEN: usize = 64;
 const MAX_DEVICE_TOKEN_LEN: usize = 200;
@@ -24,7 +25,7 @@ pub enum PushType {
     Alert,
     /// A silent update. Needs [`Priority::PowerConsidering`].
     Background,
-    /// A VoIP call.
+    /// A `VoIP` call.
     Voip,
     /// A location update.
     Location,
@@ -42,6 +43,7 @@ pub enum PushType {
 
 impl PushType {
     /// The header value.
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Alert => "alert",
@@ -70,6 +72,7 @@ pub enum Priority {
 
 impl Priority {
     /// The header value.
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Immediate => "10",
@@ -107,6 +110,7 @@ pub struct Notification {
 
 impl Notification {
     /// An immediate alert that is not stored when the device is offline. Change the fields for anything else.
+    #[must_use]
     pub fn new(topic: &str, payload: Vec<u8>) -> Self {
         Self {
             topic: topic.to_string(),
@@ -123,6 +127,10 @@ impl Notification {
 ///
 /// * `device_token` is the hex token the app gave the server.
 /// * `provider_token` comes from [`crate::apns::ProviderToken::get`].
+///
+/// # Errors
+///
+/// [`Error::InvalidInput`] when the device token, topic or provider token is not usable in the request, the payload is empty, or a background push does not use priority 5; [`Error::PayloadTooLarge`] when the payload is over 4096 bytes.
 pub fn build_request(
     device_token: &str,
     environment: Environment,
@@ -130,20 +138,13 @@ pub fn build_request(
     notification: &Notification,
 ) -> Result<Request, Error> {
     check_device_token(device_token)?;
-    if provider_token.is_empty() || !is_header_safe(provider_token) || provider_token.contains(' ')
-    {
-        return Err(Error::InvalidInput(
-            "provider token is not usable in a header",
-        ));
+    if provider_token.is_empty() || !is_header_safe(provider_token) || provider_token.contains(' ') {
+        return Err(Error::InvalidInput("provider token is not usable in a header"));
     }
     if !is_header_safe(&notification.topic) {
-        return Err(Error::InvalidInput(
-            "apns-topic is empty or not header-safe",
-        ));
+        return Err(Error::InvalidInput("apns-topic is empty or not header-safe"));
     }
-    if notification.push_type == PushType::Background
-        && notification.priority != Priority::PowerConsidering
-    {
+    if notification.push_type == PushType::Background && notification.priority != Priority::PowerConsidering {
         return Err(Error::InvalidInput("a background push must use priority 5"));
     }
     if let Some(collapse_id) = &notification.collapse_id
@@ -167,10 +168,7 @@ pub fn build_request(
         Expiration::At(at) => at,
     };
     let mut headers = vec![
-        (
-            "authorization".to_string(),
-            format!("bearer {provider_token}"),
-        ),
+        ("authorization".to_string(), format!("bearer {provider_token}")),
         ("apns-topic".to_string(), notification.topic.clone()),
         (
             "apns-push-type".to_string(),
@@ -200,9 +198,7 @@ fn check_device_token(token: &str) -> Result<(), Error> {
         || token.len() > MAX_DEVICE_TOKEN_LEN
         || !token.bytes().all(|byte| byte.is_ascii_hexdigit())
     {
-        return Err(Error::InvalidInput(
-            "device token must be 1 to 200 hex digits",
-        ));
+        return Err(Error::InvalidInput("device token must be 1 to 200 hex digits"));
     }
     Ok(())
 }

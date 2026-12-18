@@ -3,7 +3,8 @@
  * request.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 //! Putting encryption, VAPID and the Web Push headers together (RFC 8030).
@@ -31,6 +32,7 @@ pub enum Urgency {
 
 impl Urgency {
     /// The header value.
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::VeryLow => "very-low",
@@ -69,6 +71,10 @@ impl Default for Options {
 ///
 /// * `vapid_subject` is a `mailto:` or `https:` URI the push service can contact.
 /// * `now_unix` is the current time in seconds; this crate never reads a clock.
+///
+/// # Errors
+///
+/// [`Error::InvalidInput`] when the topic, the VAPID subject or the time is not usable; [`Error::PayloadTooLarge`], [`Error::InvalidKey`] and [`Error::Crypto`] as [`encrypt`](crate::webpush::encrypt) returns them.
 pub fn build_request(
     subscription: &Subscription,
     key: &VapidKey,
@@ -80,22 +86,14 @@ pub fn build_request(
     if let Some(topic) = &options.topic {
         check_topic(topic)?;
     }
-    let authorization = vapid_header(
-        key,
-        &subscription.endpoint().origin(),
-        vapid_subject,
-        now_unix,
-    )?;
+    let authorization = vapid_header(key, &subscription.endpoint().origin(), vapid_subject, now_unix)?;
     let body = encrypt(subscription, message, options.padding)?;
     let mut headers = vec![
         ("Authorization".to_string(), authorization),
         ("TTL".to_string(), options.ttl_secs.to_string()),
         ("Urgency".to_string(), options.urgency.as_str().to_string()),
         ("Content-Encoding".to_string(), "aes128gcm".to_string()),
-        (
-            "Content-Type".to_string(),
-            "application/octet-stream".to_string(),
-        ),
+        ("Content-Type".to_string(), "application/octet-stream".to_string()),
     ];
     if let Some(topic) = &options.topic {
         headers.push(("Topic".to_string(), topic.clone()));

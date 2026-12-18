@@ -3,7 +3,8 @@
  * environment.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 //! Which APNs server a device token belongs to.
@@ -19,6 +20,7 @@ pub enum Environment {
 
 impl Environment {
     /// The host name. Port 443 is used.
+    #[must_use]
     pub fn host(self) -> &'static str {
         match self {
             Self::Production => "api.push.apple.com",

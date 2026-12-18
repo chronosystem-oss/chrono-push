@@ -3,7 +3,8 @@
  * vapid.rs
  *
  * Created by Kimiharu Miyakoshi on 2026/12/16.
- * Copyright © 2003-2026 Chronosystem Co., Ltd. All Rights Reserved.
+ * Copyright © 2003-2026 Chronosystem Co., Ltd.
+ * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
 //! The `Authorization` header of RFC 8292 (VAPID).
@@ -22,12 +23,11 @@ pub const MAX_VAPID_LIFETIME_SECS: i64 = 12 * 60 * 60;
 /// * `audience` is the push service's origin, `https://host`: use [`crate::policy::Endpoint::origin`].
 /// * `subject` is how the push service can reach the operator: a `mailto:` or `https:` URI.
 /// * `now_unix` is the current time in seconds. The token expires 12 hours later.
-pub fn vapid_header(
-    key: &VapidKey,
-    audience: &str,
-    subject: &str,
-    now_unix: i64,
-) -> Result<String, Error> {
+///
+/// # Errors
+///
+/// [`Error::InvalidInput`] when `audience` is not an `https` origin, `subject` is not a `mailto:` or `https:` URI, or `now_unix` is out of range; [`Error::Crypto`] when the token cannot be signed.
+pub fn vapid_header(key: &VapidKey, audience: &str, subject: &str, now_unix: i64) -> Result<String, Error> {
     check_audience(audience)?;
     check_subject(subject)?;
     let expires_at = now_unix
@@ -42,9 +42,7 @@ pub fn vapid_header(
 fn check_audience(audience: &str) -> Result<(), Error> {
     let host = audience
         .strip_prefix("https://")
-        .ok_or(Error::InvalidInput(
-            "VAPID audience must be an https origin",
-        ))?;
+        .ok_or(Error::InvalidInput("VAPID audience must be an https origin"))?;
     if host.is_empty()
         || host
             .bytes()
@@ -64,10 +62,7 @@ fn check_subject(subject: &str) -> Result<(), Error> {
         || subject
             .strip_prefix("https://")
             .is_some_and(|rest| !rest.is_empty());
-    if !scheme_ok
-        || subject.len() > 512
-        || !subject.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
-    {
+    if !scheme_ok || subject.len() > 512 || !subject.bytes().all(|byte| (0x21..=0x7e).contains(&byte)) {
         return Err(Error::InvalidInput(
             "VAPID subject must be a mailto: or https: URI",
         ));
