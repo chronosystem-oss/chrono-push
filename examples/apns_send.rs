@@ -9,30 +9,42 @@
 
 //! Sends one APNs notification.
 //!
-//! `cargo run --example apns_send --features reqwest -- <AuthKey.p8> <key id> <team id> <topic> <device token> [sandbox]`
+//! `cargo run --example apns_send --features reqwest -- <AuthKey.p8> <key id> <team id> <topic> <device token> [sandbox] [voip]`
+//!
+//! With `voip` the topic must end in `.voip` and the body is a `PushKit` payload with no alert.
 
 #![allow(clippy::print_stdout, reason = "an example prints its result")]
 
 mod support;
 
-use chrono_push::apns::{self, ApnsKey, Environment, Notification, Payload, ProviderToken};
+use chrono_push::apns::{self, ApnsKey, Environment, Notification, Payload, ProviderToken, PushType};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [p8, key_id, team_id, topic, device_token, rest @ ..] = args.as_slice() else {
-        eprintln!("usage: apns_send <AuthKey.p8> <key id> <team id> <topic> <device token> [sandbox]");
+        eprintln!("usage: apns_send <AuthKey.p8> <key id> <team id> <topic> <device token> [sandbox] [voip]");
         std::process::exit(2);
     };
-    let environment = if rest.first().is_some_and(|word| word == "sandbox") {
+    let environment = if rest.iter().any(|word| word == "sandbox") {
         Environment::Sandbox
     } else {
         Environment::Production
     };
     let key = ApnsKey::from_pem(&std::fs::read_to_string(p8)?)?;
     let mut provider = ProviderToken::new(key, key_id, team_id)?;
-    let payload = Payload::new().alert_text("chrono-push", "hello").to_vec()?;
-    let notification = Notification::new(topic, payload);
+    let voip = rest.iter().any(|word| word == "voip");
+    let payload = if voip {
+        Payload::new()
+            .custom("call", serde_json::json!({ "from": "chrono-push" }))
+            .to_vec()?
+    } else {
+        Payload::new().alert_text("chrono-push", "hello").to_vec()?
+    };
+    let mut notification = Notification::new(topic, payload);
+    if voip {
+        notification.push_type = PushType::Voip;
+    }
     let jwt = provider.get(support::now_unix()?)?.to_string();
     let request = apns::build_request(device_token, environment, &jwt, &notification)?;
     let response = support::send(request).await?;
