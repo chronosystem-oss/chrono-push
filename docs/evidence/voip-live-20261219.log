@@ -13,4 +13,5 @@ Expired("bad_device_token")
 TRY other-team | topic=com.example.app.voip | env=production | at=2026-12-19T07:54:48Z
 status 400 {"reason":"BadDeviceToken"}
 Expired("bad_device_token")
+TRY bare-bundle | topic=<bundle A> | env=- | at=- (same run, the time was not printed)
 Error: InvalidInput("apns-topic must be the bundle id plus the suffix of the push type (for example .voip)")

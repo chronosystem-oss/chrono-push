@@ -26,6 +26,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("usage: apns_send <AuthKey.p8> <key id> <team id> <topic> <device token> [sandbox] [voip]");
         std::process::exit(2);
     };
+    if let Some(word) = rest
+        .iter()
+        .find(|word| !matches!(word.as_str(), "sandbox" | "voip"))
+    {
+        eprintln!("unknown word {word:?}: only sandbox and voip are allowed");
+        std::process::exit(2);
+    }
     let environment = if rest.iter().any(|word| word == "sandbox") {
         Environment::Sandbox
     } else {
