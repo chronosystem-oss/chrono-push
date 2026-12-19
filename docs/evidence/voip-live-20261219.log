@@ -1,0 +1,17 @@
+TRY product-a-prod | topic=<bundle A>.voip | env=production | at=2026-12-19T07:54:46Z
+status 400 {"reason":"BadDeviceToken"}
+Expired("bad_device_token")
+TRY product-a-sandbox | topic=<bundle A>.voip | env=sandbox | at=2026-12-19T07:54:47Z
+status 400 {"reason":"BadDeviceToken"}
+Expired("bad_device_token")
+TRY product-b-prod | topic=<bundle B>.voip | env=production | at=2026-12-19T07:54:47Z
+status 400 {"reason":"BadDeviceToken"}
+Expired("bad_device_token")
+TRY product-b-prod-2 | topic=<bundle B2>.voip | env=production | at=2026-12-19T07:54:48Z
+status 400 {"reason":"BadDeviceToken"}
+Expired("bad_device_token")
+TRY other-team | topic=com.example.app.voip | env=production | at=2026-12-19T07:54:48Z
+status 400 {"reason":"BadDeviceToken"}
+Expired("bad_device_token")
+TRY bare-bundle | topic=<bundle A> | env=- | at=- (same run, the time was not printed)
+Error: InvalidInput("apns-topic must be the bundle id plus the suffix of the push type (for example .voip)")
