@@ -78,5 +78,11 @@ fn answers_are_classified_through_the_public_function() {
         webpush::classify(&answer(410)),
         Outcome::Expired(ExpiredReason::Gone)
     );
-    assert_eq!(webpush::classify(&answer(403)), Outcome::KeyRejected);
+    assert_eq!(
+        webpush::classify(&answer(403)),
+        Outcome::KeyRejected {
+            status: 403,
+            reason: None
+        }
+    );
 }

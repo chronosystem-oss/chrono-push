@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 (2026-12-20)
+
+- Breaking: `Outcome::KeyRejected` is `KeyRejected { status, reason }`, like `Rejected`. APNs gives its `reason`, FCM its code; Web Push has none. Match `Outcome::KeyRejected { .. }` where `Outcome::KeyRejected` was matched.
+- APNs: `ApnsReason::is_provider_token` says when a new provider token fixes a 403 (`ExpiredProviderToken`, `InvalidProviderToken`). Other 403 reasons repeat with a new token, and new tokens made too often give `TooManyProviderTokenUpdates`.
+- `aws-lc-rs` is used without its default features (only `aws-lc-sys`), so a product's own feature choice is kept and `untrusted` is no longer pulled in.
+
 ## 0.3.1 (2026-12-20)
 
 - FCM: an empty notification title or body is left out of the JSON instead of being sent as `""`.

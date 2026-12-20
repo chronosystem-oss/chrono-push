@@ -42,7 +42,7 @@ match webpush::classify(&response) {
     Outcome::Delivered => {}
     Outcome::Expired(_) => { /* delete the subscription */ }
     Outcome::Retry { after } => { /* queue again, no sooner than `after` */ }
-    Outcome::KeyRejected => { /* the VAPID key is wrong: alert an operator */ }
+    Outcome::KeyRejected { .. } => { /* the VAPID key is wrong: alert an operator */ }
     Outcome::Rejected { status, .. } => { /* do not retry this request */ }
 }
 ```
@@ -110,7 +110,7 @@ let outcome = fcm::classify(&response);
 | Web Push | その他 | `Rejected` |
 | APNs | 2xx | `Delivered` |
 | APNs | 410 か 理由が `Unregistered` | `Expired(Unregistered)` |
-| APNs | 403 | `KeyRejected` |
+| APNs | 403 | 理由付きの `KeyRejected`。provider token を作り直すのは `ExpiredProviderToken` と `InvalidProviderToken` の時だけ (`ApnsReason::is_provider_token`) |
 | APNs | 429・5xx | `Retry` |
 | APNs | その他 (400 の `BadDeviceToken` を含む) | 理由付きの `Rejected` |
 | FCM | 2xx | `Delivered` |

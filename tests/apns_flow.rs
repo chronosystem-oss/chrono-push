@@ -81,6 +81,9 @@ fn answers_are_classified_through_the_public_function() {
     );
     assert_eq!(
         apns::classify(&answer(403, "InvalidProviderToken")),
-        Outcome::KeyRejected
+        Outcome::KeyRejected {
+            status: 403,
+            reason: Some(Reason::Apns(ApnsReason::InvalidProviderToken))
+        }
     );
 }

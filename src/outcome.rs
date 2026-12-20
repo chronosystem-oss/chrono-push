@@ -51,7 +51,16 @@ pub enum Outcome {
         after: Option<Duration>,
     },
     /// The service refused our credentials (401 or 403 for Web Push, 403 for APNs, 401 for FCM). Retrying will not help until the key or token is fixed.
-    KeyRejected,
+    ///
+    /// For APNs, make a new provider token only when [`crate::reason::ApnsReason::is_provider_token`] says so; other 403
+    /// reasons (`Forbidden`, `BadEnvironmentKeyIdInToken`, ...) repeat with a new token, and making tokens
+    /// too often gives `TooManyProviderTokenUpdates`.
+    KeyRejected {
+        /// The HTTP status.
+        status: u16,
+        /// The APNs `reason` or the FCM `errorCode` (or `status`), when there is one.
+        reason: Option<Reason>,
+    },
     /// The request itself was refused. Do not retry the same request.
     Rejected {
         /// The HTTP status.
@@ -93,7 +102,7 @@ pub fn classify_webpush(response: &Response) -> Outcome {
         TOO_MANY_REQUESTS | SERVER_ERROR_FIRST..=SERVER_ERROR_LAST => Outcome::Retry {
             after: retry_after(response),
         },
-        UNAUTHORIZED | FORBIDDEN => Outcome::KeyRejected,
+        status @ (UNAUTHORIZED | FORBIDDEN) => Outcome::KeyRejected { status, reason: None },
         status => Outcome::Rejected { status, reason: None },
     }
 }
@@ -104,7 +113,7 @@ pub fn classify_webpush(response: &Response) -> Outcome {
 /// |---|---|
 /// | 2xx | `Delivered` |
 /// | 410, or any status with `Unregistered` | `Expired(Unregistered)` |
-/// | 403 | `KeyRejected` (provider token or key) |
+/// | 403 | `KeyRejected` with the `reason` (provider token or key) |
 /// | 429, 5xx | `Retry` |
 /// | anything else, including 400 `BadDeviceToken` | `Rejected` with the `reason` |
 ///
@@ -118,7 +127,10 @@ pub fn classify_apns(response: &Response) -> Outcome {
     match (response.status, &reason) {
         (SUCCESS_FIRST..=SUCCESS_LAST, _) => Outcome::Delivered,
         (GONE, _) | (_, Some(ApnsReason::Unregistered)) => Outcome::Expired(ExpiredReason::Unregistered),
-        (FORBIDDEN, _) => Outcome::KeyRejected,
+        (FORBIDDEN, _) => Outcome::KeyRejected {
+            status: FORBIDDEN,
+            reason: reason.map(Reason::Apns),
+        },
         (TOO_MANY_REQUESTS | SERVER_ERROR_FIRST..=SERVER_ERROR_LAST, _) => Outcome::Retry {
             after: retry_after(response),
         },
@@ -139,7 +151,7 @@ pub fn classify_apns(response: &Response) -> Outcome {
 /// | `UNREGISTERED` (404) | `Expired(Unregistered)` |
 /// | `UNAVAILABLE` (503), `INTERNAL` (500) | `Retry` with `Retry-After` |
 /// | `QUOTA_EXCEEDED` (429) | `Retry` with `Retry-After`, or 60 seconds when the answer has none |
-/// | `THIRD_PARTY_AUTH_ERROR` (401), or a 401 | `KeyRejected` |
+/// | `THIRD_PARTY_AUTH_ERROR` (401), or a 401 | `KeyRejected` with the code |
 /// | `INVALID_ARGUMENT` (400), `SENDER_ID_MISMATCH` (403), `THIRD_PARTY_PERMISSION_DENIED` (403) | `Rejected` with the code |
 /// | 429, 5xx without a code | `Retry` |
 /// | anything else, including a bare 404 and a 403 without a code | `Rejected` |
@@ -175,7 +187,9 @@ pub fn classify_fcm(response: &Response) -> Outcome {
                 reason,
             }
         }
-        (_, Some(FcmErrorCode::ThirdPartyAuthError)) | (UNAUTHORIZED, _) => Outcome::KeyRejected,
+        (status, Some(FcmErrorCode::ThirdPartyAuthError)) | (status @ UNAUTHORIZED, _) => {
+            Outcome::KeyRejected { status, reason }
+        }
         (status, _) => Outcome::Rejected { status, reason },
     }
 }
@@ -239,5 +253,7 @@ fn printable(text: &str) -> Option<String> {
     (!printable.is_empty()).then_some(printable)
 }
 
+#[cfg(all(test, feature = "fcm"))]
+mod fcm_tests;
 #[cfg(test)]
 mod tests;
