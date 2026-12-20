@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 (2026-12-20)
+
+- FCM: an empty notification title or body is left out of the JSON instead of being sent as `""`.
+
 ## 0.3.0 (2026-12-20)
 
 Typed API. The answer tables, the limits and the crypto are the same as 0.2.0; what changes is that kinds are enums, values that have a rule are types checked once when made, and limits are named constants.
