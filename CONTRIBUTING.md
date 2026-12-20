@@ -12,13 +12,14 @@ Thank you for your interest. chrono-push is small on purpose: it builds push req
 
 Requirements: Rust 1.100.1 (pinned in `rust-toolchain.toml`). No C toolchain beyond what `aws-lc-rs` needs.
 
-The gate runs locally; GitHub Actions are not used. Install it once with `lefthook install`: pre-commit checks signature headers, `cargo fmt` and clippy, and pre-push runs `scripts/check.sh`.
+The gate runs locally; GitHub Actions are not used. Install it once with `lefthook install`: pre-commit checks signature headers, `cargo fmt` and clippy, and pre-push runs `scripts/check.sh`. The publish check needs `gitleaks` (`brew install gitleaks`).
 
 ```sh
 cargo test --all-features
 cargo fmt --all --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo deny check                             # licences, advisories, bans (deny.toml)
+scripts/check_publish.sh                     # secrets (gitleaks), private paths, AI attribution in commits
 scripts/check.sh                             # all of the above, as pre-push runs it
 ```
 
