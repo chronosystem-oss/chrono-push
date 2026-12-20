@@ -40,7 +40,10 @@ pub mod outcome;
 #[cfg(any(feature = "apns", feature = "fcm"))]
 mod pem;
 pub mod policy;
+mod reason;
 mod request;
+mod status;
+mod time;
 
 #[cfg(feature = "apns")]
 pub mod apns;
@@ -52,4 +55,6 @@ pub mod webpush;
 pub use error::Error;
 pub use outcome::Outcome;
 pub use policy::PolicyError;
+pub use reason::{ExpiredReason, Reason};
 pub use request::{Method, Request, Response};
+pub use time::UnixTime;

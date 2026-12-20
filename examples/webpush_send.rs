@@ -38,7 +38,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "mailto:ops@example.com",
         b"hello",
         &Options::default(),
-        support::now_unix()?,
+        support::now()?,
     )?;
     let response = support::send(request).await?;
     println!("{}", support::summary(&response));

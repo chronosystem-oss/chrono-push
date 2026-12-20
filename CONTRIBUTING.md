@@ -27,7 +27,9 @@ scripts/check.sh                             # all of the above, as pre-push run
 - Every source file starts with the signature header that `scripts/check_source_signatures.py` checks. That script is a byte-identical copy shared across our repositories; do not edit it here
 - Dependencies must be permissively licensed and pass `cargo deny check`; give a reason for each new one in the pull request. Crypto is `aws-lc-rs` only
 - No `unsafe`; no panics in the library (`unwrap`, `expect` and `panic!` are lints); malformed input returns an error with a reason a person can act on
-- Time is an argument (`now_unix`); secrets are wiped on drop and never appear in `Debug`
+- Time is an argument (a `UnixTime`); secrets are wiped on drop and never appear in `Debug`
+- Values with a rule are types that check once when made (`Topic`, `DeviceToken`, `ProjectId`, `UnixTime`), kinds of answers are enums, and limits and HTTP statuses are named constants
+- A `.rs` file stays within 400 lines (`scripts/check_line_count.sh`); tests live in `<module>/tests.rs`
 - Tests for new behaviour; crypto changes need a known-answer test from the RFC or the vendor's documentation
 - Example data uses `example.com` (RFC 2606)
 

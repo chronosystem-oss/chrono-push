@@ -9,11 +9,11 @@
 
 //! Sends a built [`chrono_push::Request`] with reqwest and returns the answer. A product does the same with its own client and egress rules.
 
-use chrono_push::{Request, Response};
+use chrono_push::{Request, Response, UnixTime};
 
-pub(crate) fn now_unix() -> Result<i64, Box<dyn std::error::Error>> {
+pub(crate) fn now() -> Result<UnixTime, Box<dyn std::error::Error>> {
     let elapsed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
-    Ok(i64::try_from(elapsed.as_secs())?)
+    Ok(UnixTime::new(i64::try_from(elapsed.as_secs())?))
 }
 
 pub(crate) async fn send(request: Request) -> Result<Response, reqwest::Error> {

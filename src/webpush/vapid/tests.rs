@@ -15,7 +15,7 @@ use crate::jwt::decode_base64_url;
 
 const AUDIENCE: &str = "https://fcm.googleapis.com";
 const SUBJECT: &str = "mailto:ops@example.com";
-const NOW: i64 = 1_800_000_000;
+const NOW: UnixTime = UnixTime::new(1_800_000_000);
 
 struct Parsed {
     header: Value,
@@ -59,7 +59,7 @@ fn the_jwt_has_the_es256_header_and_the_three_claims() {
     assert_eq!(parsed.header, serde_json::json!({ "typ": "JWT", "alg": "ES256" }));
     assert_eq!(
         parsed.claims,
-        serde_json::json!({ "aud": AUDIENCE, "exp": NOW + 43_200, "sub": SUBJECT })
+        serde_json::json!({ "aud": AUDIENCE, "exp": (NOW + 43_200).as_secs(), "sub": SUBJECT })
     );
 }
 
@@ -68,7 +68,7 @@ fn the_expiry_is_within_12_hours() {
     let key = VapidKey::generate().unwrap();
     let parsed = parse(&vapid_header(&key, AUDIENCE, SUBJECT, NOW).unwrap());
     let exp = parsed.claims["exp"].as_i64().unwrap();
-    assert!(exp > NOW && exp - NOW <= MAX_VAPID_LIFETIME_SECS);
+    assert!(exp > NOW.as_secs() && exp - NOW.as_secs() <= MAX_VAPID_LIFETIME_SECS);
     const { assert!(MAX_VAPID_LIFETIME_SECS <= 12 * 3600) };
 }
 
@@ -129,5 +129,5 @@ fn a_subject_must_be_a_mailto_or_https_uri() {
 #[test]
 fn a_time_that_overflows_is_refused() {
     let key = VapidKey::generate().unwrap();
-    assert!(vapid_header(&key, AUDIENCE, SUBJECT, i64::MAX).is_err());
+    assert!(vapid_header(&key, AUDIENCE, SUBJECT, UnixTime::new(i64::MAX)).is_err());
 }

@@ -16,7 +16,7 @@ use serde_json::Value;
 use super::*;
 use crate::jwt::decode_base64_url;
 
-const NOW: i64 = 1_800_000_000;
+const NOW: UnixTime = UnixTime::new(1_800_000_000);
 
 struct Fixture {
     pem: String,
@@ -46,10 +46,9 @@ fn fixture() -> Fixture {
 fn provider(fixture: &Fixture) -> ProviderToken {
     ProviderToken::new(
         ApnsKey::from_pem(&fixture.pem).unwrap(),
-        "ABC123DEFG",
-        "TEAM123456",
+        KeyId::new("ABC123DEFG").unwrap(),
+        TeamId::new("TEAM123456").unwrap(),
     )
-    .unwrap()
 }
 
 fn parts(token: &str) -> (Value, Value, String, Vec<u8>) {
@@ -98,7 +97,10 @@ fn the_token_has_the_es256_header_with_the_key_id_and_the_team_claims() {
     let jwt = token.get(NOW).unwrap().to_string();
     let (header, claims, signing_input, signature) = parts(&jwt);
     assert_eq!(header, serde_json::json!({ "alg": "ES256", "kid": "ABC123DEFG" }));
-    assert_eq!(claims, serde_json::json!({ "iss": "TEAM123456", "iat": NOW }));
+    assert_eq!(
+        claims,
+        serde_json::json!({ "iss": "TEAM123456", "iat": NOW.as_secs() })
+    );
     assert_eq!(signature.len(), 64);
     let verifier = UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, &fixture.public);
     assert!(verifier.verify(signing_input.as_bytes(), &signature).is_ok());
@@ -123,10 +125,10 @@ fn a_new_token_is_made_after_20_minutes_and_never_older_than_an_hour() {
     assert_ne!(first, second);
     assert_eq!(token.issued_at(), Some(NOW + REFRESH_AFTER_SECS + 1));
     let (_, claims, _, _) = parts(&second);
-    assert_eq!(claims["iat"], NOW + REFRESH_AFTER_SECS + 1);
+    assert_eq!(claims["iat"], (NOW + REFRESH_AFTER_SECS + 1).as_secs());
     let much_later = token.get(NOW + 5 * MAX_TOKEN_AGE_SECS).unwrap().to_string();
     let (_, claims, _, _) = parts(&much_later);
-    assert_eq!(claims["iat"], NOW + 5 * MAX_TOKEN_AGE_SECS);
+    assert_eq!(claims["iat"], (NOW + 5 * MAX_TOKEN_AGE_SECS).as_secs());
     const { assert!(REFRESH_AFTER_SECS < MAX_TOKEN_AGE_SECS) };
 }
 
@@ -146,17 +148,6 @@ fn invalidate_forces_a_new_token() {
     assert_eq!(token.issued_at(), None);
     token.get(NOW + 5).unwrap();
     assert_eq!(token.issued_at(), Some(NOW + 5));
-}
-
-#[test]
-fn key_and_team_ids_must_be_letters_and_digits() {
-    let fixture = fixture();
-    for id in ["", "AB CD", "AB\"CD", "ab-cd", "caf\u{e9}"] {
-        let key = ApnsKey::from_pem(&fixture.pem).unwrap();
-        assert!(ProviderToken::new(key, id, "TEAM123456").is_err(), "{id:?}");
-        let key = ApnsKey::from_pem(&fixture.pem).unwrap();
-        assert!(ProviderToken::new(key, "ABC123DEFG", id).is_err(), "{id:?}");
-    }
 }
 
 #[test]

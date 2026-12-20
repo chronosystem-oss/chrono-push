@@ -15,9 +15,11 @@ use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
 use serde_json::json;
 use zeroize::Zeroizing;
 
+use super::ids::{KeyId, TeamId};
 use crate::error::Error;
 use crate::jwt::sign_es256;
 use crate::pem::{PemError, pkcs8_pem_to_der};
+use crate::time::UnixTime;
 
 /// A provider token is rebuilt once it is older than this: APNs refuses a new token more often than every 20 minutes.
 pub const REFRESH_AFTER_SECS: i64 = 20 * 60;
@@ -63,31 +65,26 @@ impl fmt::Debug for ApnsKey {
 /// Keep one per key behind the product's own lock and call [`ProviderToken::get`] for every send. The clock is an argument.
 pub struct ProviderToken {
     key: ApnsKey,
-    key_id: String,
-    team_id: String,
+    key_id: KeyId,
+    team_id: TeamId,
     current: Option<Issued>,
 }
 
 struct Issued {
     jwt: String,
-    issued_at: i64,
+    issued_at: UnixTime,
 }
 
 impl ProviderToken {
-    /// `key_id` is the 10-character key identifier and `team_id` the 10-character team identifier from the Apple developer account.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::InvalidKey`] when `key_id` or `team_id` is not a 10-character identifier.
-    pub fn new(key: ApnsKey, key_id: &str, team_id: &str) -> Result<Self, Error> {
-        check_identifier(key_id)?;
-        check_identifier(team_id)?;
-        Ok(Self {
+    /// `key_id` is the key identifier and `team_id` the team identifier from the Apple developer account.
+    #[must_use]
+    pub fn new(key: ApnsKey, key_id: KeyId, team_id: TeamId) -> Self {
+        Self {
             key,
-            key_id: key_id.to_string(),
-            team_id: team_id.to_string(),
+            key_id,
+            team_id,
             current: None,
-        })
+        }
     }
 
     /// The token to put after `bearer `. The same token comes back for 20 minutes; after that a new one is made.
@@ -95,13 +92,13 @@ impl ProviderToken {
     /// # Errors
     ///
     /// [`Error::Crypto`] when a new token cannot be signed.
-    pub fn get(&mut self, now_unix: i64) -> Result<&str, Error> {
+    pub fn get(&mut self, now: UnixTime) -> Result<&str, Error> {
         let fresh = self
             .current
             .as_ref()
-            .is_some_and(|issued| (0..=REFRESH_AFTER_SECS).contains(&(now_unix - issued.issued_at)));
+            .is_some_and(|issued| (0..=REFRESH_AFTER_SECS).contains(&(now - issued.issued_at)));
         if !fresh {
-            self.current = Some(self.issue(now_unix)?);
+            self.current = Some(self.issue(now)?);
         }
         self.current
             .as_ref()
@@ -114,18 +111,18 @@ impl ProviderToken {
         self.current = None;
     }
 
-    /// When the current token was made, in unix seconds.
+    /// When the current token was made.
     #[must_use]
-    pub fn issued_at(&self) -> Option<i64> {
+    pub fn issued_at(&self) -> Option<UnixTime> {
         self.current.as_ref().map(|issued| issued.issued_at)
     }
 
-    fn issue(&self, now_unix: i64) -> Result<Issued, Error> {
-        let header = json!({ "alg": "ES256", "kid": self.key_id });
-        let claims = json!({ "iss": self.team_id, "iat": now_unix });
+    fn issue(&self, now: UnixTime) -> Result<Issued, Error> {
+        let header = json!({ "alg": "ES256", "kid": self.key_id.as_str() });
+        let claims = json!({ "iss": self.team_id.as_str(), "iat": now.as_secs() });
         Ok(Issued {
             jwt: sign_es256(&self.key.pair, &header, &claims)?,
-            issued_at: now_unix,
+            issued_at: now,
         })
     }
 }
@@ -136,18 +133,9 @@ impl fmt::Debug for ProviderToken {
             f,
             "ProviderToken(key_id={}, issued_at={:?}, token=[REDACTED])",
             self.key_id,
-            self.issued_at()
+            self.issued_at().map(UnixTime::as_secs)
         )
     }
-}
-
-fn check_identifier(value: &str) -> Result<(), Error> {
-    if value.is_empty() || value.len() > 32 || !value.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
-        return Err(Error::InvalidKey(
-            "APNs key id and team id are letters and digits",
-        ));
-    }
-    Ok(())
 }
 
 fn pem_to_der(pem: &str) -> Result<Vec<u8>, Error> {

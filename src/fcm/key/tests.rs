@@ -23,7 +23,7 @@ fn refused(value: &Value) -> bool {
 fn a_key_file_from_google_is_read() {
     let key = key();
     assert_eq!(key.client_email(), EMAIL);
-    assert_eq!(key.project_id(), PROJECT);
+    assert_eq!(key.project_id().as_str(), PROJECT);
 }
 
 #[test]

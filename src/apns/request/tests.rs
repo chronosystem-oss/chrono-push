@@ -13,6 +13,14 @@ use crate::apns::Payload;
 const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const JWT: &str = "aaa.bbb.ccc";
 
+fn token() -> DeviceToken {
+    DeviceToken::new(TOKEN).unwrap()
+}
+
+fn topic_of(text: &str) -> Topic {
+    Topic::new(text).unwrap()
+}
+
 fn notification() -> Notification {
     let payload = Payload::new()
         .alert_loc_keys("t.key", "b.key")
@@ -21,14 +29,14 @@ fn notification() -> Notification {
         .unwrap();
     Notification {
         collapse_id: Some("a.1".into()),
-        expiration: Expiration::At(86_405),
-        ..Notification::new("app.ios", payload)
+        expiration: Expiration::At(UnixTime::new(86_405)),
+        ..Notification::new(topic_of("app.ios"), payload)
     }
 }
 
 #[test]
 fn the_request_carries_the_path_and_every_apns_header() {
-    let request = build_request(TOKEN, Environment::Production, JWT, &notification()).unwrap();
+    let request = build_request(&token(), Environment::Production, JWT, &notification()).unwrap();
     assert_eq!(request.method, Method::Post);
     assert_eq!(
         request.url,
@@ -46,7 +54,7 @@ fn the_request_carries_the_path_and_every_apns_header() {
 
 #[test]
 fn the_sandbox_has_its_own_host() {
-    let request = build_request(TOKEN, Environment::Sandbox, JWT, &notification()).unwrap();
+    let request = build_request(&token(), Environment::Sandbox, JWT, &notification()).unwrap();
     assert_eq!(
         request.url,
         format!("https://api.sandbox.push.apple.com/3/device/{TOKEN}")
@@ -56,10 +64,10 @@ fn the_sandbox_has_its_own_host() {
 #[test]
 fn defaults_are_an_immediate_alert_that_is_not_stored_and_has_no_collapse_id() {
     let request = build_request(
-        TOKEN,
+        &token(),
         Environment::Production,
         JWT,
-        &Notification::new("app.ios", b"{}".to_vec()),
+        &Notification::new(topic_of("app.ios"), b"{}".to_vec()),
     )
     .unwrap();
     assert_eq!(request.header("apns-expiration"), Some("0"));
@@ -96,9 +104,9 @@ fn push_types_and_priorities_have_their_header_values() {
 fn a_background_push_needs_priority_5() {
     let mut background = notification();
     background.push_type = PushType::Background;
-    assert!(build_request(TOKEN, Environment::Production, JWT, &background).is_err());
+    assert!(build_request(&token(), Environment::Production, JWT, &background).is_err());
     background.priority = Priority::PowerConsidering;
-    let request = build_request(TOKEN, Environment::Production, JWT, &background).unwrap();
+    let request = build_request(&token(), Environment::Production, JWT, &background).unwrap();
     assert_eq!(request.header("apns-push-type"), Some("background"));
     assert_eq!(request.header("apns-priority"), Some("5"));
 }
@@ -116,31 +124,25 @@ fn a_device_token_that_is_not_hex_cannot_reach_the_path() {
         "abc\r\nX: y",
         too_long.as_str(),
     ] {
-        assert!(
-            build_request(token, Environment::Production, JWT, &notification()).is_err(),
-            "{token:?}"
-        );
+        assert!(DeviceToken::new(token).is_err(), "{token:?}");
     }
-    assert!(build_request(&"a".repeat(200), Environment::Production, JWT, &notification()).is_ok());
+    let longest = DeviceToken::new(&"a".repeat(200)).unwrap();
+    assert!(build_request(&longest, Environment::Production, JWT, &notification()).is_ok());
 }
 
 #[test]
 fn headers_that_could_split_the_request_are_refused() {
-    let with_topic = |topic: &str| Notification {
-        topic: topic.into(),
-        ..notification()
-    };
-    assert!(build_request(TOKEN, Environment::Production, JWT, &with_topic("")).is_err());
-    assert!(build_request(TOKEN, Environment::Production, JWT, &with_topic("app\r\nX: y")).is_err());
+    assert!(Topic::new("").is_err());
+    assert!(Topic::new("app\r\nX: y").is_err());
     let with_collapse = |id: &str| Notification {
         collapse_id: Some(id.into()),
         ..notification()
     };
-    assert!(build_request(TOKEN, Environment::Production, JWT, &with_collapse("a\nb")).is_err());
-    assert!(build_request(TOKEN, Environment::Production, JWT, &with_collapse("")).is_err());
+    assert!(build_request(&token(), Environment::Production, JWT, &with_collapse("a\nb")).is_err());
+    assert!(build_request(&token(), Environment::Production, JWT, &with_collapse("")).is_err());
     assert!(
         build_request(
-            TOKEN,
+            &token(),
             Environment::Production,
             JWT,
             &with_collapse(&"a".repeat(65))
@@ -149,7 +151,7 @@ fn headers_that_could_split_the_request_are_refused() {
     );
     assert!(
         build_request(
-            TOKEN,
+            &token(),
             Environment::Production,
             JWT,
             &with_collapse(&"a".repeat(64))
@@ -158,7 +160,7 @@ fn headers_that_could_split_the_request_are_refused() {
     );
     for jwt in ["", "a b", "a\r\nb"] {
         assert!(
-            build_request(TOKEN, Environment::Production, jwt, &notification()).is_err(),
+            build_request(&token(), Environment::Production, jwt, &notification()).is_err(),
             "{jwt:?}"
         );
     }
@@ -166,23 +168,23 @@ fn headers_that_could_split_the_request_are_refused() {
 
 #[test]
 fn the_body_is_limited_to_4096_bytes_and_may_not_be_empty() {
-    let at_limit = Notification::new("app.ios", vec![b' '; MAX_PAYLOAD_LEN]);
-    assert!(build_request(TOKEN, Environment::Production, JWT, &at_limit).is_ok());
-    let over = Notification::new("app.ios", vec![b' '; MAX_PAYLOAD_LEN + 1]);
+    let at_limit = Notification::new(topic_of("app.ios"), vec![b' '; MAX_PAYLOAD_LEN]);
+    assert!(build_request(&token(), Environment::Production, JWT, &at_limit).is_ok());
+    let over = Notification::new(topic_of("app.ios"), vec![b' '; MAX_PAYLOAD_LEN + 1]);
     assert_eq!(
-        build_request(TOKEN, Environment::Production, JWT, &over),
+        build_request(&token(), Environment::Production, JWT, &over),
         Err(Error::PayloadTooLarge {
             max: MAX_PAYLOAD_LEN,
             actual: MAX_PAYLOAD_LEN + 1
         })
     );
-    let empty = Notification::new("app.ios", vec![]);
-    assert!(build_request(TOKEN, Environment::Production, JWT, &empty).is_err());
+    let empty = Notification::new(topic_of("app.ios"), vec![]);
+    assert!(build_request(&token(), Environment::Production, JWT, &empty).is_err());
 }
 
 #[test]
 fn debug_hides_the_device_token_and_the_provider_token() {
-    let request = build_request(TOKEN, Environment::Production, JWT, &notification()).unwrap();
+    let request = build_request(&token(), Environment::Production, JWT, &notification()).unwrap();
     let shown = format!("{request:?}");
     assert!(!shown.contains(TOKEN));
     assert!(!shown.contains(JWT));
@@ -196,7 +198,7 @@ fn typed(push_type: PushType, topic: &str, payload: usize) -> Notification {
         } else {
             Priority::Immediate
         },
-        ..Notification::new(topic, vec![b' '; payload])
+        ..Notification::new(topic_of(topic), vec![b' '; payload])
     }
 }
 
@@ -212,8 +214,14 @@ fn each_push_type_needs_its_topic_suffix() {
     ];
     for (push_type, suffix) in cases {
         assert_eq!(push_type.topic_suffix(), Some(suffix));
-        let build =
-            |topic: &str| build_request(TOKEN, Environment::Production, JWT, &typed(push_type, topic, 2));
+        let build = |topic: &str| {
+            build_request(
+                &token(),
+                Environment::Production,
+                JWT,
+                &typed(push_type, topic, 2),
+            )
+        };
         let request = build(&format!("com.example.app{suffix}")).unwrap();
         assert_eq!(
             request.header("apns-topic"),
@@ -235,7 +243,7 @@ fn alert_background_and_mdm_topics_have_no_suffix_rule() {
     for push_type in [PushType::Alert, PushType::Background, PushType::Mdm] {
         assert_eq!(push_type.topic_suffix(), None);
         let request = build_request(
-            TOKEN,
+            &token(),
             Environment::Production,
             JWT,
             &typed(push_type, "com.example.app", 2),
@@ -247,10 +255,18 @@ fn alert_background_and_mdm_topics_have_no_suffix_rule() {
 #[test]
 fn a_voip_push_may_carry_5120_bytes_and_the_others_4096() {
     let voip = |size| typed(PushType::Voip, "com.example.app.voip", size);
-    assert!(build_request(TOKEN, Environment::Production, JWT, &voip(MAX_VOIP_PAYLOAD_LEN)).is_ok());
+    assert!(
+        build_request(
+            &token(),
+            Environment::Production,
+            JWT,
+            &voip(MAX_VOIP_PAYLOAD_LEN)
+        )
+        .is_ok()
+    );
     assert_eq!(
         build_request(
-            TOKEN,
+            &token(),
             Environment::Production,
             JWT,
             &voip(MAX_VOIP_PAYLOAD_LEN + 1)
@@ -263,12 +279,24 @@ fn a_voip_push_may_carry_5120_bytes_and_the_others_4096() {
     assert_eq!(MAX_VOIP_PAYLOAD_LEN, 5_120);
     let alert = typed(PushType::Alert, "com.example.app", MAX_PAYLOAD_LEN + 1);
     assert_eq!(
-        build_request(TOKEN, Environment::Production, JWT, &alert),
+        build_request(&token(), Environment::Production, JWT, &alert),
         Err(Error::PayloadTooLarge {
             max: MAX_PAYLOAD_LEN,
             actual: MAX_PAYLOAD_LEN + 1
         })
     );
     let alert_at_voip_size = typed(PushType::Alert, "com.example.app", MAX_VOIP_PAYLOAD_LEN);
-    assert!(build_request(TOKEN, Environment::Production, JWT, &alert_at_voip_size).is_err());
+    assert!(build_request(&token(), Environment::Production, JWT, &alert_at_voip_size).is_err());
+}
+
+#[test]
+fn an_expiration_before_1970_is_refused() {
+    let early = Notification {
+        expiration: Expiration::At(UnixTime::new(-1)),
+        ..notification()
+    };
+    assert!(matches!(
+        build_request(&token(), Environment::Production, JWT, &early),
+        Err(Error::InvalidInput(_))
+    ));
 }

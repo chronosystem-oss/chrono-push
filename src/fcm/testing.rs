@@ -19,8 +19,9 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use super::ServiceAccountKey;
+use crate::time::UnixTime;
 
-pub(super) const NOW: i64 = 1_800_000_000;
+pub(super) const NOW: UnixTime = UnixTime::new(1_800_000_000);
 pub(super) const EMAIL: &str = "push@demo-project-1.iam.gserviceaccount.com";
 pub(super) const PROJECT: &str = "demo-project-1";
 

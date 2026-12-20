@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.0 (2026-12-20)
+
+Typed API. The answer tables, the limits and the crypto are the same as 0.2.0; what changes is that kinds are enums, values that have a rule are types checked once when made, and limits are named constants.
+
+- Breaking: old API to new API.
+
+| 0.2.0 | 0.3.0 |
+|---|---|
+| `Outcome::Expired(&'static str)` (`"gone"`, `"unregistered"`) | `Outcome::Expired(ExpiredReason)` (`Gone`, `Unregistered`; `Display` gives the old text) |
+| `Outcome::Rejected { reason: Option<String> }` | `reason: Option<Reason>`: `Reason::Apns(ApnsReason)`, `Reason::Fcm(FcmErrorCode)`, `Reason::Status(String)`; `Display` gives the service's own name; a name not in Apple's or Google's list is `Other(String)` |
+| key id and team id as `&str` in `ProviderToken::new(key, &str, &str) -> Result` | `apns::KeyId` and `apns::TeamId`; `ProviderToken::new(key, KeyId, TeamId) -> Self` |
+| `Notification::topic: String`, `Notification::new(&str, ..)` | `apns::Topic` (`Topic::new`, `Topic::for_push_type`, `Topic::check_push_type`); `Notification::new(Topic, ..)`. A topic that is not header-safe is refused when the `Topic` is made |
+| `apns::build_request(&str, ..)` | `apns::build_request(&DeviceToken, ..)`; `DeviceToken::new` checks 1 to 200 hex digits; `Debug` hides it |
+| `Expiration::At(u64)` | `Expiration::At(UnixTime)`; a time before 1970 gives `Error::InvalidInput` |
+| `now_unix: i64` in `ProviderToken::get`, `vapid_header`, `webpush::build_request`, `fcm::build_token_request`, `fcm::parse_token_response`, `TokenCache::fresh`, `AccessToken::is_fresh` | `UnixTime` (`UnixTime::new(secs)`, `as_secs`, `+ i64`, `- i64`, `- UnixTime`) |
+| `ProviderToken::issued_at() -> Option<i64>`, `AccessToken::expires_at() -> i64` | `Option<UnixTime>`, `UnixTime` |
+| `fcm::build_request(&str, .., &str, ..)`, `ServiceAccountKey::project_id() -> &str` | `fcm::build_request(&ProjectId, .., &RegistrationToken, ..)`, `project_id() -> &ProjectId`; `Debug` of `RegistrationToken` is hidden |
+
+- New public items: `UnixTime`, `ExpiredReason`, `Reason`, `apns::{ApnsReason, KeyId, TeamId, Topic, DeviceToken, MAX_IDENTIFIER_LEN, MAX_DEVICE_TOKEN_LEN}`, `fcm::{FcmErrorCode, ProjectId, RegistrationToken, MAX_PROJECT_ID_LEN, MAX_REGISTRATION_TOKEN_LEN}`. Each value type has `new`, `FromStr`, `as_str` and `Display`.
+- Limits (32, 200, 64 ...) and HTTP statuses (401, 403, 404, 410, 429, the 2xx and 5xx ranges) are named constants.
+- Tests moved out of the sources into `<module>/tests.rs`. `scripts/check.sh` has a line count gate (`scripts/check_line_count.sh`): 400 lines per `.rs` file, with the exceptions in `scripts/line-count-exceptions.txt` (empty), which can only get smaller.
+
 ## 0.2.0 (2026-12-20)
 
 - Breaking (behavior): APNs 400 `BadDeviceToken` is now `Rejected` with the reason, not `Expired("bad_device_token")`. Apple gives it for a token of the other environment too, so a server sending to the wrong environment deleted working tokens. Seen on a device on 2026-12-20 (`docs/evidence/2026-12-20-device.md`). A product that deleted on `Expired("bad_device_token")` now has to check the environment and delete on `Rejected` itself.

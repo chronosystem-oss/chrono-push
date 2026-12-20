@@ -17,7 +17,7 @@ Status: early development (version 0.1). The API may still change before 1.0. ch
 | Answer classification: delivered, expired, retry (with `Retry-After`), key rejected, rejected | Act on an answer: the product deletes, retries or alerts |
 | Body size limits (4096 bytes; 5120 for `VoIP`; 4096 for FCM data and notification), `zeroize` for secrets, `Debug` that hides keys, tokens and endpoint paths | Store secrets: the product's secret store holds the VAPID key, the `.p8` file and the service account key |
 
-Crypto is [aws-lc-rs](https://crates.io/crates/aws-lc-rs) (ES256, RS256, ECDH P-256, HKDF, AES-128-GCM). Time is always an argument (`now_unix`), so tests need no clock.
+Crypto is [aws-lc-rs](https://crates.io/crates/aws-lc-rs) (ES256, RS256, ECDH P-256, HKDF, AES-128-GCM). Time is always an argument (`now` below is a `chrono_push::UnixTime`), so tests need no clock.
 
 Cargo features: `webpush` and `apns` (both on by default) and `fcm` (off by default: `features = ["fcm"]`). `reqwest` is only for the examples.
 
@@ -36,7 +36,7 @@ let key = VapidKey::generate()?;
 let subscription = Subscription::new(endpoint, p256dh, auth)?;
 
 // To send: you get a request; send it as is.
-let request = webpush::build_request(&subscription, &key, "mailto:ops@example.com", message, &Options::default(), now_unix)?;
+let request = webpush::build_request(&subscription, &key, "mailto:ops@example.com", message, &Options::default(), now)?;
 let response = my_http_client_send(request).await;          // your egress, your timeouts
 match webpush::classify(&response) {
     Outcome::Delivered => {}
@@ -50,15 +50,15 @@ match webpush::classify(&response) {
 APNs:
 
 ```rust
-use chrono_push::apns::{self, ApnsKey, Environment, Notification, Payload, ProviderToken};
+use chrono_push::apns::{self, ApnsKey, DeviceToken, Environment, Notification, Payload, ProviderToken, Topic};
 
 let key = ApnsKey::from_pem(&std::fs::read_to_string("AuthKey_ABC123DEFG.p8")?)?;
-let mut provider = ProviderToken::new(key, "ABC123DEFG", "TEAM123456")?;   // keep one, behind your lock
+let mut provider = ProviderToken::new(key, "ABC123DEFG".parse()?, "TEAM123456".parse()?);   // keep one, behind your lock
 
 let payload = Payload::new().alert_loc_keys("done.title", "done.body").badge(1).to_vec()?;
-let notification = Notification::new("com.example.app", payload);
-let jwt = provider.get(now_unix)?.to_string();                          // the same for 20 minutes
-let request = apns::build_request(device_token, Environment::Production, &jwt, &notification)?;
+let notification = Notification::new(Topic::new("com.example.app")?, payload);
+let jwt = provider.get(now)?.to_string();                          // the same for 20 minutes
+let request = apns::build_request(&DeviceToken::new(device_token)?, Environment::Production, &jwt, &notification)?;
 let response = my_http2_client_send(request).await;                       // APNs needs HTTP/2
 let outcome = apns::classify(&response);
 ```
@@ -66,30 +66,30 @@ let outcome = apns::classify(&response);
 APNs `VoIP` (an incoming call): the topic is the bundle id with `.voip`, and `build_request` refuses a bare bundle id.
 
 ```rust
-use chrono_push::apns::{Notification, PushType};
+use chrono_push::apns::{Notification, PushType, Topic};
 
-let mut call = Notification::new("com.example.app.voip", payload);   // up to 5120 bytes
+let mut call = Notification::new(Topic::new("com.example.app.voip")?, payload);   // up to 5120 bytes
 call.push_type = PushType::Voip;
 ```
 
 FCM (feature `fcm`):
 
 ```rust
-use chrono_push::fcm::{self, Message, ServiceAccountKey, TokenCache};
+use chrono_push::fcm::{self, Message, RegistrationToken, ServiceAccountKey, TokenCache};
 
 let key = ServiceAccountKey::from_json(&std::fs::read_to_string("service-account.json")?)?;
 let mut cache = TokenCache::new();                                         // keep one, behind your lock
 
-if cache.fresh(now_unix).is_none() {                                       // about once an hour
-    let request = fcm::build_token_request(&key, now_unix)?;               // POST to oauth2.googleapis.com
+if cache.fresh(now).is_none() {                                       // about once an hour
+    let request = fcm::build_token_request(&key, now)?;               // POST to oauth2.googleapis.com
     let answer = my_http_client_send(request).await;
-    cache.store(fcm::parse_token_response(&answer, now_unix)?);
+    cache.store(fcm::parse_token_response(&answer, now)?);
 }
-let token = cache.fresh(now_unix).ok_or("expired")?;
+let token = cache.fresh(now).ok_or("expired")?;
 
 // An incoming call: data only, priority HIGH, ttl 0.
 let message = Message::call([("type".to_string(), "call".to_string())]);
-let request = fcm::build_request(key.project_id(), token, registration_token, &message)?;
+let request = fcm::build_request(key.project_id(), token, &RegistrationToken::new(registration_token)?, &message)?;
 let response = my_http_client_send(request).await;
 let outcome = fcm::classify(&response);
 ```
@@ -103,17 +103,17 @@ To try it against a real service: `cargo run --example webpush_send --features r
 | Service | Status | Outcome |
 |---|---|---|
 | Web Push | 2xx | `Delivered` |
-| Web Push | 404, 410 | `Expired("gone")` |
+| Web Push | 404, 410 | `Expired(Gone)` |
 | Web Push | 429, 5xx | `Retry` (reads `Retry-After` in seconds) |
 | Web Push | 401, 403 | `KeyRejected` |
 | Web Push | other | `Rejected` |
 | APNs | 2xx | `Delivered` |
-| APNs | 410, or reason `Unregistered` | `Expired("unregistered")` |
+| APNs | 410, or reason `Unregistered` | `Expired(Unregistered)` |
 | APNs | 403 | `KeyRejected` |
 | APNs | 429, 5xx | `Retry` |
 | APNs | other, including 400 `BadDeviceToken` | `Rejected` with the reason |
 | FCM | 2xx | `Delivered` |
-| FCM | `UNREGISTERED` (404) | `Expired("unregistered")` |
+| FCM | `UNREGISTERED` (404) | `Expired(Unregistered)` |
 | FCM | `UNAVAILABLE` (503), `INTERNAL` (500), or 429 and 5xx without a code | `Retry` (reads `Retry-After` in seconds) |
 | FCM | `QUOTA_EXCEEDED` (429) | `Retry`, after `Retry-After` or 60 seconds |
 | FCM | `THIRD_PARTY_AUTH_ERROR` (401), any 401 | `KeyRejected` (drop the access token and fetch a new one) |
@@ -144,7 +144,7 @@ From Apple's "Sending notification requests to APNs". `build_request` returns `E
 
 ## Development
 
-The gate runs locally; GitHub Actions are not used. Install it once with `lefthook install`: pre-commit checks signature headers, `cargo fmt` and clippy, and pre-push runs `scripts/check.sh` (signature headers, fmt, clippy with every feature set, test, doc, deny). See [CONTRIBUTING.md](CONTRIBUTING.md).
+The gate runs locally; GitHub Actions are not used. Install it once with `lefthook install`: pre-commit checks signature headers, `cargo fmt` and clippy, and pre-push runs `scripts/check.sh` (signature headers, line count, fmt, clippy with every feature set, test, doc, deny). See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```sh
 scripts/check.sh
