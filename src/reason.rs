@@ -220,8 +220,7 @@ pub enum FcmErrorCode {
     ThirdPartyAuthError,
     /// `THIRD_PARTY_PERMISSION_DENIED`
     ThirdPartyPermissionDenied,
-    /// A code Google added after this list, cut to letters, digits and underscores.
-    /// A name not in the list. Read names with `from_name`, which never puts a listed name here.
+    /// A code Google added after this list, cut to letters, digits and underscores. `from_name` never puts a listed code here.
     Other(String),
 }
 
