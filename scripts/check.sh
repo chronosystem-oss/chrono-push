@@ -23,6 +23,9 @@ git ls-files | grep -vx 'scripts/check_source_signatures.py' |
 step "line count (.rs files)"
 scripts/check_line_count.sh
 
+step "publish check (secrets, private paths and words, AI attribution)"
+scripts/check_publish.sh
+
 step "cargo fmt --check"
 cargo fmt --all --check
 

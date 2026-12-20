@@ -1,0 +1,20 @@
+# gitleaks configuration. Run by scripts/check_publish.sh.
+# The default rules stay on; only the fixed test values below are allowed.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "PEM templates, a truncated PKCS#8 prefix and a doc comment, not keys"
+regexes = [
+    '''^-----BEGIN PRIVATE KEY-----\\n(\{\}|!!!!)\\n''',
+    '''^-----BEGIN PRIVATE KEY-----\\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg\\n''',
+    '''^-----BEGIN PRIVATE KEY-----` block''',
+]
+
+[[allowlists]]
+description = "A test access token and a log file name in the evidence"
+regexes = [
+    '''^ya29\.abc-DEF_1$''',
+    '''^voip-live-[0-9]{8}\.log$''',
+]
