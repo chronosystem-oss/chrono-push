@@ -1,0 +1,9 @@
+package probe
+
+// Copy to FirebaseValues.kt and fill in from your google-services.json. FirebaseValues.kt is not committed.
+object FirebaseValues {
+    const val APP_ID = "<client_info.mobilesdk_app_id>"
+    const val API_KEY = "<api_key.current_key>"
+    const val PROJECT_ID = "<project_info.project_id>"
+    const val SENDER_ID = "<project_info.project_number>"
+}
