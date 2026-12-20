@@ -140,10 +140,14 @@ impl Message {
                 return Err(Error::InvalidInput("a notification needs a title or a body"));
             }
             size += notification.title.len() + notification.body.len();
-            message.insert(
-                "notification".to_string(),
-                json!({ "title": notification.title, "body": notification.body }),
-            );
+            // An empty field is left out: Android would show an empty title line.
+            let mut fields = Map::new();
+            for (name, value) in [("title", &notification.title), ("body", &notification.body)] {
+                if !value.is_empty() {
+                    fields.insert(name.to_string(), Value::String(value.clone()));
+                }
+            }
+            message.insert("notification".to_string(), Value::Object(fields));
         }
         if size > MAX_PAYLOAD_LEN {
             return Err(Error::PayloadTooLarge {

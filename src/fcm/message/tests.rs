@@ -166,3 +166,17 @@ fn a_channel_id_needs_a_notification_and_may_not_be_empty() {
     let empty = Message::notification("T", "B").channel_id("");
     assert!(matches!(empty.to_json(), Err(Error::InvalidInput(_))));
 }
+
+#[test]
+fn an_empty_title_or_body_is_left_out() {
+    let only_body = Message::notification("", "text").to_json().ok();
+    assert_eq!(
+        only_body.and_then(|json| json.get("notification").cloned()),
+        Some(serde_json::json!({ "body": "text" }))
+    );
+    let only_title = Message::notification("title", "").to_json().ok();
+    assert_eq!(
+        only_title.and_then(|json| json.get("notification").cloned()),
+        Some(serde_json::json!({ "title": "title" }))
+    );
+}
