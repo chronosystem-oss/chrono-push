@@ -9,16 +9,18 @@
 
 //! The `POST /3/device/<token>` request.
 
+use super::device_token::DeviceToken;
 use super::environment::Environment;
+use super::topic::Topic;
 use crate::error::Error;
 use crate::request::{Method, Request, is_header_safe};
+use crate::time::UnixTime;
 
 /// The largest body of every push type but `VoIP`, in bytes.
 pub const MAX_PAYLOAD_LEN: usize = 4_096;
 /// The largest body of a `VoIP` push, in bytes.
 pub const MAX_VOIP_PAYLOAD_LEN: usize = 5_120;
 const MAX_COLLAPSE_ID_LEN: usize = 64;
-const MAX_DEVICE_TOKEN_LEN: usize = 200;
 
 /// `apns-push-type`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,15 +116,15 @@ impl Priority {
 pub enum Expiration {
     /// 0: try once and do not store.
     Immediately,
-    /// Keep trying until this time (unix seconds).
-    At(u64),
+    /// Keep trying until this time. It has to be after 1970.
+    At(UnixTime),
 }
 
 /// One notification: the headers and the JSON body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notification {
     /// `apns-topic`: the app's bundle id, with the suffix of the push type ([`PushType::topic_suffix`], for example `.voip`).
-    pub topic: String,
+    pub topic: Topic,
     /// `apns-push-type`.
     pub push_type: PushType,
     /// `apns-priority`.
@@ -138,9 +140,9 @@ pub struct Notification {
 impl Notification {
     /// An immediate alert that is not stored when the device is offline. Change the fields for anything else.
     #[must_use]
-    pub fn new(topic: &str, payload: Vec<u8>) -> Self {
+    pub fn new(topic: Topic, payload: Vec<u8>) -> Self {
         Self {
-            topic: topic.to_string(),
+            topic,
             push_type: PushType::Alert,
             priority: Priority::Immediate,
             expiration: Expiration::Immediately,
@@ -152,26 +154,22 @@ impl Notification {
 
 /// Builds the request for one device.
 ///
-/// * `device_token` is the hex token the app gave the server.
+/// * `device_token` is the token the app gave the server, checked by [`DeviceToken::new`].
 /// * `provider_token` comes from [`crate::apns::ProviderToken::get`].
 ///
 /// # Errors
 ///
-/// [`Error::InvalidInput`] when the device token, topic or provider token is not usable in the request, the topic lacks the suffix its push type needs (`<bundle>.voip` for `VoIP`), the payload is empty, or a background push does not use priority 5; [`Error::PayloadTooLarge`] when the payload is over 5120 bytes for `VoIP` or 4096 bytes for the other push types.
+/// [`Error::InvalidInput`] when the provider token is not usable in a header, the topic lacks the suffix its push type needs (`<bundle>.voip` for `VoIP`), the payload is empty, or a background push does not use priority 5; [`Error::PayloadTooLarge`] when the payload is over 5120 bytes for `VoIP` or 4096 bytes for the other push types.
 pub fn build_request(
-    device_token: &str,
+    device_token: &DeviceToken,
     environment: Environment,
     provider_token: &str,
     notification: &Notification,
 ) -> Result<Request, Error> {
-    check_device_token(device_token)?;
     if provider_token.is_empty() || !is_header_safe(provider_token) || provider_token.contains(' ') {
         return Err(Error::InvalidInput("provider token is not usable in a header"));
     }
-    if !is_header_safe(&notification.topic) {
-        return Err(Error::InvalidInput("apns-topic is empty or not header-safe"));
-    }
-    check_topic_suffix(notification)?;
+    notification.topic.check_push_type(notification.push_type)?;
     if notification.push_type == PushType::Background && notification.priority != Priority::PowerConsidering {
         return Err(Error::InvalidInput("a background push must use priority 5"));
     }
@@ -194,11 +192,13 @@ pub fn build_request(
     }
     let expiration = match notification.expiration {
         Expiration::Immediately => 0,
-        Expiration::At(at) => at,
+        Expiration::At(at) => {
+            u64::try_from(at.as_secs()).map_err(|_| Error::InvalidInput("apns-expiration is before 1970"))?
+        }
     };
     let mut headers = vec![
         ("authorization".to_string(), format!("bearer {provider_token}")),
-        ("apns-topic".to_string(), notification.topic.clone()),
+        ("apns-topic".to_string(), notification.topic.to_string()),
         (
             "apns-push-type".to_string(),
             notification.push_type.as_str().to_string(),
@@ -219,31 +219,6 @@ pub fn build_request(
         headers,
         body: notification.payload.clone(),
     })
-}
-
-/// The topic is the bundle id plus the suffix of the push type; a bare bundle id would make APNs drop or refuse the push.
-fn check_topic_suffix(notification: &Notification) -> Result<(), Error> {
-    let Some(suffix) = notification.push_type.topic_suffix() else {
-        return Ok(());
-    };
-    let bundle = notification.topic.strip_suffix(suffix);
-    if bundle.is_none_or(str::is_empty) {
-        return Err(Error::InvalidInput(
-            "apns-topic must be the bundle id plus the suffix of the push type (for example .voip)",
-        ));
-    }
-    Ok(())
-}
-
-/// Hex only, so the token cannot add path segments or a query.
-fn check_device_token(token: &str) -> Result<(), Error> {
-    if token.is_empty()
-        || token.len() > MAX_DEVICE_TOKEN_LEN
-        || !token.bytes().all(|byte| byte.is_ascii_hexdigit())
-    {
-        return Err(Error::InvalidInput("device token must be 1 to 200 hex digits"));
-    }
-    Ok(())
 }
 
 #[cfg(test)]

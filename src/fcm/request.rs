@@ -11,13 +11,11 @@
 
 use serde_json::json;
 
-use super::key::is_project_id;
+use super::ids::{ProjectId, RegistrationToken};
 use super::message::Message;
 use super::token::AccessToken;
 use crate::error::Error;
 use crate::request::{Method, Request, is_header_safe};
-
-const MAX_REGISTRATION_TOKEN_LEN: usize = 4_096;
 
 /// Builds the request for one device.
 ///
@@ -31,28 +29,17 @@ const MAX_REGISTRATION_TOKEN_LEN: usize = 4_096;
 /// message has neither data nor a notification, a data key is reserved, a notification is empty, the time to live is over four weeks or the
 /// collapse key is empty; [`Error::PayloadTooLarge`] when data and notification are over 4096 bytes.
 pub fn build_request(
-    project_id: &str,
+    project_id: &ProjectId,
     access_token: &AccessToken,
-    registration_token: &str,
+    registration_token: &RegistrationToken,
     message: &Message,
 ) -> Result<Request, Error> {
-    if !is_project_id(project_id) {
-        return Err(Error::InvalidInput("project id is letters, digits and hyphens"));
-    }
-    if registration_token.is_empty()
-        || registration_token.len() > MAX_REGISTRATION_TOKEN_LEN
-        || !registration_token.bytes().all(|byte| byte.is_ascii_graphic())
-    {
-        return Err(Error::InvalidInput(
-            "registration token is empty or not printable ASCII",
-        ));
-    }
     let bearer = access_token.as_str();
     if !is_header_safe(bearer) || bearer.contains(' ') {
         return Err(Error::InvalidInput("access token is not usable in a header"));
     }
     let mut object = message.to_json()?;
-    object.insert("token".to_string(), json!(registration_token));
+    object.insert("token".to_string(), json!(registration_token.as_str()));
     let body = serde_json::to_vec(&json!({ "message": object }))
         .map_err(|_| Error::InvalidInput("message cannot be written as JSON"))?;
     Ok(Request {

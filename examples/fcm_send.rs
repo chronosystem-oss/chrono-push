@@ -31,7 +31,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
     let key = ServiceAccountKey::from_json(&std::fs::read_to_string(key_file)?)?;
-    let now = support::now_unix()?;
+    let now = support::now()?;
 
     // Keep one cache per key; the token is good for about an hour.
     let mut cache = TokenCache::new();
@@ -46,7 +46,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         Message::notification("chrono-push", "hello")
     };
-    let request = fcm::build_request(key.project_id(), token, registration_token, &message)?;
+    let request = fcm::build_request(key.project_id(), token, &registration_token.parse()?, &message)?;
     let response = support::send(request).await?;
     println!("{}", support::summary(&response));
     println!("{:?}", fcm::classify(&response));

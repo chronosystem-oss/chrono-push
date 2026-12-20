@@ -1,0 +1,3 @@
+# Files allowed to be longer than the limit of scripts/check_line_count.sh.
+# One line each: <path> <recorded line count> <reason>. The count can only be lowered.
+# Empty on purpose: every file is within the limit.

@@ -15,6 +15,12 @@ use super::subscription::Subscription;
 use super::vapid::vapid_header;
 use crate::error::Error;
 use crate::request::{Method, Request};
+use crate::time::UnixTime;
+
+/// The time to live when the product gives none: one day.
+const DEFAULT_TTL_SECS: u32 = 24 * 60 * 60;
+/// The longest `Topic` header value, in characters.
+const MAX_TOPIC_LEN: usize = 32;
 
 /// How soon the push service should deliver (RFC 8030 section 5.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -59,7 +65,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
-            ttl_secs: 86_400,
+            ttl_secs: DEFAULT_TTL_SECS,
             urgency: Urgency::Normal,
             topic: None,
             padding: 0,
@@ -70,7 +76,7 @@ impl Default for Options {
 /// Builds the `POST` for one subscription: the encrypted body, `Authorization`, `TTL`, `Urgency`, `Content-Encoding` and `Topic`.
 ///
 /// * `vapid_subject` is a `mailto:` or `https:` URI the push service can contact.
-/// * `now_unix` is the current time in seconds; this crate never reads a clock.
+/// * `now` is the current time; this crate never reads a clock.
 ///
 /// # Errors
 ///
@@ -81,12 +87,12 @@ pub fn build_request(
     vapid_subject: &str,
     message: &[u8],
     options: &Options,
-    now_unix: i64,
+    now: UnixTime,
 ) -> Result<Request, Error> {
     if let Some(topic) = &options.topic {
         check_topic(topic)?;
     }
-    let authorization = vapid_header(key, &subscription.endpoint().origin(), vapid_subject, now_unix)?;
+    let authorization = vapid_header(key, &subscription.endpoint().origin(), vapid_subject, now)?;
     let body = encrypt(subscription, message, options.padding)?;
     let mut headers = vec![
         ("Authorization".to_string(), authorization),
@@ -107,7 +113,7 @@ pub fn build_request(
 }
 
 fn check_topic(topic: &str) -> Result<(), Error> {
-    let valid = (1..=32).contains(&topic.len())
+    let valid = (1..=MAX_TOPIC_LEN).contains(&topic.len())
         && topic
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');

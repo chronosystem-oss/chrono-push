@@ -28,10 +28,12 @@ use aws_lc_rs::rsa::KeySize;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, RsaKeyPair};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-use chrono_push::apns::{self, ApnsKey, Environment, Notification, Payload, ProviderToken, PushType};
+use chrono_push::apns::{
+    self, ApnsKey, DeviceToken, Environment, Notification, Payload, ProviderToken, PushType,
+};
 use chrono_push::fcm::{self, Message, ServiceAccountKey};
 use chrono_push::webpush::{self, Options, Subscription, VapidKey};
-use chrono_push::{Request, Response};
+use chrono_push::{Request, Response, UnixTime};
 
 type Failure = Box<dyn std::error::Error>;
 
@@ -77,21 +79,21 @@ async fn probe(
     Ok(response)
 }
 
-async fn apns_probe(now: i64) -> Result<(), Failure> {
+async fn apns_probe(now: UnixTime) -> Result<(), Failure> {
     let document = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &SystemRandom::new())?;
     let mut provider = ProviderToken::new(
         ApnsKey::from_pem(&pem(document.as_ref()))?,
-        "ZZ9ZZ9ZZ9",
-        "ZZ9ZZ9ZZ9",
-    )?;
+        "ZZ9ZZ9ZZ9".parse()?,
+        "ZZ9ZZ9ZZ9".parse()?,
+    );
     let jwt = provider.get(now)?.to_string();
-    let device = random_hex(32)?;
+    let device: DeviceToken = random_hex(32)?.parse()?;
     let payload = Payload::new().alert_text("probe", "probe").to_vec()?;
-    let alert = Notification::new("com.example.chronopushprobe", payload);
+    let alert = Notification::new("com.example.chronopushprobe".parse()?, payload);
     let voip = Notification {
         push_type: PushType::Voip,
         ..Notification::new(
-            "com.example.chronopushprobe.voip",
+            "com.example.chronopushprobe.voip".parse()?,
             br#"{"call":"probe"}"#.to_vec(),
         )
     };
@@ -105,7 +107,7 @@ async fn apns_probe(now: i64) -> Result<(), Failure> {
     Ok(())
 }
 
-async fn google_probe(now: i64) -> Result<(), Failure> {
+async fn google_probe(now: UnixTime) -> Result<(), Failure> {
     let pair = RsaKeyPair::generate(KeySize::Rsa2048)?;
     let file = serde_json::json!({
         "project_id": "chrono-push-probe-none",
@@ -137,7 +139,7 @@ async fn google_probe(now: i64) -> Result<(), Failure> {
     let request = fcm::build_request(
         key.project_id(),
         &fake,
-        &format!("probe:{}", random_hex(16)?),
+        &format!("probe:{}", random_hex(16)?).parse()?,
         &message,
     )?;
     probe("fcm messages:send with a fake bearer", request, |response| {
@@ -147,7 +149,7 @@ async fn google_probe(now: i64) -> Result<(), Failure> {
     Ok(())
 }
 
-async fn webpush_probe(now: i64) -> Result<(), Failure> {
+async fn webpush_probe(now: UnixTime) -> Result<(), Failure> {
     let vapid = VapidKey::generate()?;
     for (label, base) in [
         (
@@ -186,7 +188,7 @@ async fn webpush_probe(now: i64) -> Result<(), Failure> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Failure> {
-    let now = support::now_unix()?;
+    let now = support::now()?;
     apns_probe(now).await?;
     google_probe(now).await?;
     webpush_probe(now).await?;

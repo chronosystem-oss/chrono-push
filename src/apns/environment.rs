@@ -30,12 +30,4 @@ impl Environment {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn each_environment_has_its_own_host() {
-        assert_eq!(Environment::Production.host(), "api.push.apple.com");
-        assert_eq!(Environment::Sandbox.host(), "api.sandbox.push.apple.com");
-    }
-}
+mod tests;

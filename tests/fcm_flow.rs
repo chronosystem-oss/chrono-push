@@ -16,10 +16,10 @@ use aws_lc_rs::rsa::KeySize;
 use aws_lc_rs::signature::RsaKeyPair;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use chrono_push::fcm::{self, Message, ServiceAccountKey, TokenCache};
-use chrono_push::{Error, Outcome, Response};
+use chrono_push::fcm::{self, Message, RegistrationToken, ServiceAccountKey, TokenCache};
+use chrono_push::{Error, ExpiredReason, Outcome, Response, UnixTime};
 
-const NOW: i64 = 1_800_000_000;
+const NOW: UnixTime = UnixTime::new(1_800_000_000);
 
 fn key_file() -> String {
     let pair = RsaKeyPair::generate(KeySize::Rsa2048).unwrap();
@@ -54,7 +54,13 @@ fn a_key_file_a_token_and_a_call_make_a_request_and_an_answer_is_classified() {
     let token = cache.store(fcm::parse_token_response(&answer, NOW).unwrap());
 
     let message = Message::call([("type".to_string(), "call".to_string())]);
-    let request = fcm::build_request(key.project_id(), token, "registration-token", &message).unwrap();
+    let request = fcm::build_request(
+        key.project_id(),
+        token,
+        &RegistrationToken::new("registration-token").unwrap(),
+        &message,
+    )
+    .unwrap();
     assert_eq!(
         request.url,
         "https://fcm.googleapis.com/v1/projects/demo-project-1/messages:send"
@@ -74,7 +80,10 @@ fn a_key_file_a_token_and_a_call_make_a_request_and_an_answer_is_classified() {
         vec![],
         br#"{"error":{"code":404,"status":"NOT_FOUND","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}"#.to_vec(),
     );
-    assert_eq!(fcm::classify(&gone), Outcome::Expired("unregistered"));
+    assert_eq!(
+        fcm::classify(&gone),
+        Outcome::Expired(ExpiredReason::Unregistered)
+    );
 }
 
 #[test]

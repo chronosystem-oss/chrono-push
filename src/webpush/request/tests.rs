@@ -31,7 +31,7 @@ fn build(options: &Options) -> Result<Request, Error> {
         SUBJECT,
         b"hello",
         options,
-        1_800_000_000,
+        UnixTime::new(1_800_000_000),
     )
 }
 
@@ -112,7 +112,7 @@ fn padding_and_an_oversized_message_are_checked() {
         SUBJECT,
         &huge,
         &Options::default(),
-        1_800_000_000,
+        UnixTime::new(1_800_000_000),
     );
     assert!(matches!(result, Err(Error::PayloadTooLarge { .. })));
 }
@@ -142,7 +142,7 @@ fn a_bad_subject_is_refused_before_anything_is_built() {
         "ops@example.com",
         b"x",
         &Options::default(),
-        1_800_000_000,
+        UnixTime::new(1_800_000_000),
     );
     assert!(matches!(result, Err(Error::InvalidInput(_))));
 }

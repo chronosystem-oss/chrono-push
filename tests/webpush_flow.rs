@@ -12,7 +12,7 @@
 #![cfg(feature = "webpush")]
 
 use chrono_push::webpush::{self, Options, Subscription, Urgency, VapidKey};
-use chrono_push::{Error, Outcome, Response};
+use chrono_push::{Error, ExpiredReason, Outcome, Response, UnixTime};
 
 const UA_PUBLIC: &str =
     "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
@@ -38,7 +38,7 @@ fn a_request_for_each_allowed_service_goes_to_that_service_with_a_vapid_header()
             "mailto:ops@example.com",
             b"{\"title\":\"done\"}",
             &options,
-            1_800_000_000,
+            UnixTime::new(1_800_000_000),
         )
         .unwrap();
         assert_eq!(request.url, endpoint);
@@ -74,6 +74,9 @@ fn an_endpoint_that_the_policy_refuses_never_becomes_a_subscription() {
 fn answers_are_classified_through_the_public_function() {
     let answer = |status: u16| Response::new(status, vec![], vec![]);
     assert_eq!(webpush::classify(&answer(201)), Outcome::Delivered);
-    assert_eq!(webpush::classify(&answer(410)), Outcome::Expired("gone"));
+    assert_eq!(
+        webpush::classify(&answer(410)),
+        Outcome::Expired(ExpiredReason::Gone)
+    );
     assert_eq!(webpush::classify(&answer(403)), Outcome::KeyRejected);
 }

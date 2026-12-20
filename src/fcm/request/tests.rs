@@ -11,10 +11,18 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::fcm::testing::NOW;
-use crate::fcm::{Message, parse_token_response};
+use crate::fcm::{Message, ProjectId, RegistrationToken, parse_token_response};
 use crate::request::Response;
 
 const REGISTRATION: &str = "fA1b2C3d4E5:APA91bH-x_Y.z";
+
+fn project() -> ProjectId {
+    ProjectId::new("demo-project-1").unwrap()
+}
+
+fn registration(text: &str) -> RegistrationToken {
+    RegistrationToken::new(text).unwrap()
+}
 
 fn access_token() -> AccessToken {
     let answer = Response::new(
@@ -31,7 +39,13 @@ fn message() -> Message {
 
 #[test]
 fn the_request_carries_the_url_the_bearer_token_and_the_message() {
-    let request = build_request("demo-project-1", &access_token(), REGISTRATION, &message()).unwrap();
+    let request = build_request(
+        &project(),
+        &access_token(),
+        &registration(REGISTRATION),
+        &message(),
+    )
+    .unwrap();
     assert_eq!(request.method, Method::Post);
     assert_eq!(
         request.url,
@@ -53,36 +67,13 @@ fn the_request_carries_the_url_the_bearer_token_and_the_message() {
 }
 
 #[test]
-fn a_project_id_cannot_change_the_path() {
-    for project in ["", "a/b", "a?b=1", "a#b", "a b", "..", "a%2fb", "a:b"] {
-        assert!(
-            matches!(
-                build_request(project, &access_token(), REGISTRATION, &message()),
-                Err(Error::InvalidInput(_))
-            ),
-            "{project:?}"
-        );
-    }
-}
-
-#[test]
-fn a_registration_token_must_be_printable_ascii() {
-    let too_long = "a".repeat(MAX_REGISTRATION_TOKEN_LEN + 1);
-    for token in ["", "a b", "a\nb", "caf\u{e9}", too_long.as_str()] {
-        assert!(
-            matches!(
-                build_request("demo-project-1", &access_token(), token, &message()),
-                Err(Error::InvalidInput(_))
-            ),
-            "{token:?}"
-        );
-    }
-    assert!(build_request("demo-project-1", &access_token(), "a\"b\\c", &message()).is_ok());
+fn a_registration_token_with_quotes_is_usable() {
+    assert!(build_request(&project(), &access_token(), &registration("a\"b\\c"), &message()).is_ok());
 }
 
 #[test]
 fn a_registration_token_with_quotes_stays_inside_the_json_string() {
-    let request = build_request("demo-project-1", &access_token(), "a\"b\\c", &message()).unwrap();
+    let request = build_request(&project(), &access_token(), &registration("a\"b\\c"), &message()).unwrap();
     let body: Value = serde_json::from_slice(&request.body).unwrap();
     assert_eq!(body["message"]["token"], "a\"b\\c");
 }
@@ -91,9 +82,9 @@ fn a_registration_token_with_quotes_stays_inside_the_json_string() {
 fn a_bad_message_is_not_turned_into_a_request() {
     assert!(
         build_request(
-            "demo-project-1",
+            &project(),
             &access_token(),
-            REGISTRATION,
+            &registration(REGISTRATION),
             &Message::default()
         )
         .is_err()
@@ -102,7 +93,13 @@ fn a_bad_message_is_not_turned_into_a_request() {
 
 #[test]
 fn debug_hides_the_path_the_token_and_the_body() {
-    let request = build_request("demo-project-1", &access_token(), REGISTRATION, &message()).unwrap();
+    let request = build_request(
+        &project(),
+        &access_token(),
+        &registration(REGISTRATION),
+        &message(),
+    )
+    .unwrap();
     let shown = format!("{request:?}");
     assert!(!shown.contains("demo-project-1"));
     assert!(!shown.contains("ya29"));

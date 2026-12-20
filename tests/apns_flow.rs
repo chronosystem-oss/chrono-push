@@ -15,8 +15,11 @@ use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use chrono_push::apns::{self, ApnsKey, Environment, Notification, Payload, ProviderToken};
-use chrono_push::{Outcome, Response};
+use chrono_push::apns::{
+    self, ApnsKey, ApnsReason, DeviceToken, Environment, KeyId, Notification, Payload, ProviderToken, TeamId,
+    Topic,
+};
+use chrono_push::{ExpiredReason, Outcome, Reason, Response, UnixTime};
 
 const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -31,19 +34,22 @@ fn p8() -> String {
 
 #[test]
 fn a_p8_key_a_provider_token_and_a_payload_make_a_request() {
-    let mut provider =
-        ProviderToken::new(ApnsKey::from_pem(&p8()).unwrap(), "ABC123DEFG", "TEAM123456").unwrap();
-    let jwt = provider.get(1_800_000_000).unwrap().to_string();
+    let mut provider = ProviderToken::new(
+        ApnsKey::from_pem(&p8()).unwrap(),
+        KeyId::new("ABC123DEFG").unwrap(),
+        TeamId::new("TEAM123456").unwrap(),
+    );
+    let jwt = provider.get(UnixTime::new(1_800_000_000)).unwrap().to_string();
     let payload = Payload::new()
         .alert_loc_keys("t.key", "b.key")
         .badge(1)
         .to_vec()
         .unwrap();
     let request = apns::build_request(
-        TOKEN,
+        &DeviceToken::new(TOKEN).unwrap(),
         Environment::Production,
         &jwt,
-        &Notification::new("app.ios", payload),
+        &Notification::new(Topic::new("app.ios").unwrap(), payload),
     )
     .unwrap();
     assert_eq!(
@@ -64,13 +70,13 @@ fn answers_are_classified_through_the_public_function() {
     assert_eq!(apns::classify(&answer(200, "")), Outcome::Delivered);
     assert_eq!(
         apns::classify(&answer(410, "Unregistered")),
-        Outcome::Expired("unregistered")
+        Outcome::Expired(ExpiredReason::Unregistered)
     );
     assert_eq!(
         apns::classify(&answer(400, "BadDeviceToken")),
         Outcome::Rejected {
             status: 400,
-            reason: Some("BadDeviceToken".to_string())
+            reason: Some(Reason::Apns(ApnsReason::BadDeviceToken))
         }
     );
     assert_eq!(

@@ -24,7 +24,7 @@ fn answer(status: u16, body: &str) -> Response {
     Response::new(status, vec![], body.as_bytes().to_vec())
 }
 
-fn token(expires_at: i64) -> AccessToken {
+fn token(expires_at: UnixTime) -> AccessToken {
     AccessToken {
         token: Zeroizing::new("ya29.abc".to_string()),
         expires_at,
@@ -69,8 +69,8 @@ fn the_assertion_has_the_rs256_header_the_claims_and_a_valid_signature() {
         "https://www.googleapis.com/auth/firebase.messaging"
     );
     assert_eq!(claims["aud"], "https://oauth2.googleapis.com/token");
-    assert_eq!(claims["iat"], NOW);
-    assert_eq!(claims["exp"], NOW + 3_600);
+    assert_eq!(claims["iat"], NOW.as_secs());
+    assert_eq!(claims["exp"], (NOW + 3_600).as_secs());
     let signature = decode_base64_url(parts[2]).unwrap();
     assert_eq!(signature.len(), 256);
     let signing_input = format!("{}.{}", parts[0], parts[1]);
@@ -87,7 +87,7 @@ fn the_assertion_has_the_rs256_header_the_claims_and_a_valid_signature() {
 
 #[test]
 fn the_assertion_never_outlives_one_hour() {
-    for now in [0, NOW, i64::MAX - 10] {
+    for now in [UnixTime::new(0), NOW, UnixTime::new(i64::MAX - 10)] {
         let request = build_token_request(&key(), now).unwrap();
         let body = String::from_utf8(request.body).unwrap();
         let assertion = form_value(&body, "assertion");
@@ -177,7 +177,7 @@ fn a_huge_expires_in_does_not_overflow() {
         NOW,
     )
     .unwrap();
-    assert_eq!(parsed.expires_at(), i64::MAX);
+    assert_eq!(parsed.expires_at(), UnixTime::new(i64::MAX));
 }
 
 #[test]

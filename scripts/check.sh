@@ -20,6 +20,9 @@ step "signature headers"
 git ls-files | grep -vx 'scripts/check_source_signatures.py' |
   xargs python3 scripts/check_source_signatures.py --product chrono-push --license 'MIT OR Apache-2.0'
 
+step "line count (.rs files)"
+scripts/check_line_count.sh
+
 step "cargo fmt --check"
 cargo fmt --all --check
 

@@ -32,12 +32,14 @@ use aws_lc_rs::rsa::KeySize;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, RsaKeyPair};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-use chrono_push::apns::{self, ApnsKey, Environment, Notification, ProviderToken, PushType};
-use chrono_push::fcm::{self, Message, ServiceAccountKey};
+use chrono_push::apns::{
+    self, ApnsKey, DeviceToken, Environment, KeyId, Notification, ProviderToken, PushType, TeamId, Topic,
+};
+use chrono_push::fcm::{self, Message, ProjectId, RegistrationToken, ServiceAccountKey};
 use chrono_push::webpush::{self, HEADER_LEN, MAX_PLAINTEXT_LEN, Options, Subscription, VapidKey};
-use chrono_push::{Error, Response};
+use chrono_push::{Error, ExpiredReason, Response, UnixTime};
 
-const NOW: i64 = 1_800_000_000;
+const NOW: UnixTime = UnixTime::new(1_800_000_000);
 const DEVICE: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const THREADS: usize = 8;
 
@@ -59,8 +61,11 @@ fn apns_token() -> String {
         "-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n",
         STANDARD.encode(document.as_ref())
     );
-    let mut provider =
-        ProviderToken::new(ApnsKey::from_pem(&pem).unwrap(), "ABC123DEFG", "TEAM123456").unwrap();
+    let mut provider = ProviderToken::new(
+        ApnsKey::from_pem(&pem).unwrap(),
+        KeyId::new("ABC123DEFG").unwrap(),
+        TeamId::new("TEAM123456").unwrap(),
+    );
     provider.get(NOW).unwrap().to_string()
 }
 
@@ -123,6 +128,22 @@ fn run(name: &str, count: usize, threads: usize, operation: &(dyn Fn(usize) -> b
     assert_eq!(ok, count, "{name}");
 }
 
+fn device() -> DeviceToken {
+    DeviceToken::new(DEVICE).unwrap()
+}
+
+fn project() -> ProjectId {
+    ProjectId::new("stress-project").unwrap()
+}
+
+fn registration() -> RegistrationToken {
+    RegistrationToken::new("registration-token").unwrap()
+}
+
+fn topic_of(text: &str) -> Topic {
+    Topic::new(text).unwrap()
+}
+
 fn data_of_size(size: usize) -> Message {
     // key "k" is 1 byte, so the value is size - 1
     Message::data(BTreeMap::from([("k".to_string(), "v".repeat(size - 1))]))
@@ -131,7 +152,7 @@ fn data_of_size(size: usize) -> Message {
 fn apns_notification(push_type: PushType, topic: &str, size: usize) -> Notification {
     Notification {
         push_type,
-        ..Notification::new(topic, vec![b'{'; size])
+        ..Notification::new(topic_of(topic), vec![b'{'; size])
     }
 }
 
@@ -170,7 +191,7 @@ fn stress_limit_webpush_3993_and_3994() {
 fn stress_limit_apns_alert_4096_and_4097() {
     let build = |size: usize| {
         apns::build_request(
-            DEVICE,
+            &device(),
             Environment::Sandbox,
             "a.b.c",
             &apns_notification(PushType::Alert, "app.ios", size),
@@ -195,7 +216,7 @@ fn stress_limit_apns_alert_4096_and_4097() {
 fn stress_limit_apns_voip_5120_and_5121() {
     let build = |size: usize| {
         apns::build_request(
-            DEVICE,
+            &device(),
             Environment::Sandbox,
             "a.b.c",
             &apns_notification(PushType::Voip, "app.ios.voip", size),
@@ -216,7 +237,7 @@ fn stress_limit_apns_voip_5120_and_5121() {
     run("apns voip with a bare bundle id as topic", 10_000, 1, &|_| {
         matches!(
             apns::build_request(
-                DEVICE,
+                &device(),
                 Environment::Sandbox,
                 "a.b.c",
                 &apns_notification(PushType::Voip, "app.ios", 100)
@@ -230,14 +251,7 @@ fn stress_limit_apns_voip_5120_and_5121() {
 #[ignore = "load test"]
 fn stress_limit_fcm_4096_and_4097() {
     let token = access_token();
-    let build = |size: usize| {
-        fcm::build_request(
-            "stress-project",
-            &token,
-            "registration-token",
-            &data_of_size(size),
-        )
-    };
+    let build = |size: usize| fcm::build_request(&project(), &token, &registration(), &data_of_size(size));
     run("fcm at the limit (4096)", 10_000, 1, &|_| {
         build(4_096).is_ok_and(|request| request.body.len() > 4_096)
     });
@@ -294,13 +308,15 @@ fn stress_apns_100k_requests_8_threads() {
             let body = format!("{{\"n\":{index}}}").into_bytes();
             let notification = Notification {
                 push_type,
-                ..Notification::new(topic, body.clone())
+                ..Notification::new(topic_of(topic), body.clone())
             };
-            apns::build_request(DEVICE, Environment::Production, &jwt, &notification).is_ok_and(|request| {
-                request.body == body
-                    && request.header("apns-topic") == Some(topic)
-                    && request.header("authorization") == Some(format!("bearer {jwt}").as_str())
-            })
+            apns::build_request(&device(), Environment::Production, &jwt, &notification).is_ok_and(
+                |request| {
+                    request.body == body
+                        && request.header("apns-topic") == Some(topic)
+                        && request.header("authorization") == Some(format!("bearer {jwt}").as_str())
+                },
+            )
         },
     );
 }
@@ -311,7 +327,7 @@ fn stress_fcm_100k_requests_8_threads() {
     let token = access_token();
     run("fcm 100000 requests", 100_000, THREADS, &|index| {
         let message = Message::call([("n".to_string(), index.to_string())]);
-        fcm::build_request("stress-project", &token, "registration-token", &message).is_ok_and(|request| {
+        fcm::build_request(&project(), &token, &registration(), &message).is_ok_and(|request| {
             request.url == "https://fcm.googleapis.com/v1/projects/stress-project/messages:send"
                 && request.header("authorization") == Some("Bearer ya29.stress")
                 && serde_json::from_slice::<serde_json::Value>(&request.body).is_ok_and(|json| {
@@ -351,9 +367,12 @@ fn stress_answers_100k_classified_8_threads() {
         100_000,
         THREADS,
         &|index| match index % 3 {
-            0 => fcm::classify(&gone) == Outcome::Expired("unregistered"),
-            1 => apns::classify(&reason) == Outcome::Expired("unregistered"),
-            _ => webpush::classify(&Response::new(410, vec![], vec![])) == Outcome::Expired("gone"),
+            0 => fcm::classify(&gone) == Outcome::Expired(ExpiredReason::Unregistered),
+            1 => apns::classify(&reason) == Outcome::Expired(ExpiredReason::Unregistered),
+            _ => {
+                webpush::classify(&Response::new(410, vec![], vec![]))
+                    == Outcome::Expired(ExpiredReason::Gone)
+            }
         },
     );
 }

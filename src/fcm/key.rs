@@ -15,6 +15,7 @@ use aws_lc_rs::signature::RsaKeyPair;
 use serde_json::Value;
 use zeroize::Zeroizing;
 
+use super::ids::ProjectId;
 use crate::error::Error;
 use crate::pem::pkcs8_pem_to_der;
 
@@ -25,13 +26,14 @@ pub const SCOPE: &str = "https://www.googleapis.com/auth/firebase.messaging";
 /// How long a signed assertion is valid: Google accepts at most one hour after `iat`.
 pub const ASSERTION_LIFETIME_SECS: i64 = 60 * 60;
 
+/// The longest `client_email` or `project_id` accepted from the key file, in bytes.
 const MAX_FIELD_LEN: usize = 256;
 
 /// A Google service account key. `Debug` never shows the private key.
 pub struct ServiceAccountKey {
     pub(super) pair: RsaKeyPair,
     client_email: String,
-    project_id: String,
+    project_id: ProjectId,
 }
 
 impl ServiceAccountKey {
@@ -66,9 +68,8 @@ impl ServiceAccountKey {
         let client_email = string_field(object, "client_email", "client_email is missing or too long")?;
         check_client_email(&client_email)?;
         let project_id = string_field(object, "project_id", "project_id is missing or too long")?;
-        if !is_project_id(&project_id) {
-            return Err(Error::InvalidKey("project_id is letters, digits and hyphens"));
-        }
+        let project_id = ProjectId::new(&project_id)
+            .map_err(|_| Error::InvalidKey("project_id is letters, digits and hyphens"))?;
         let private_key = match object.get_mut("private_key").map(Value::take) {
             Some(Value::String(text)) => Zeroizing::new(text),
             _ => return Err(Error::InvalidKey("private_key is missing")),
@@ -94,7 +95,7 @@ impl ServiceAccountKey {
 
     /// The Firebase project the key belongs to; it goes into the URL of [`crate::fcm::build_request`].
     #[must_use]
-    pub fn project_id(&self) -> &str {
+    pub fn project_id(&self) -> &ProjectId {
         &self.project_id
     }
 }
@@ -127,15 +128,6 @@ fn check_client_email(value: &str) -> Result<(), Error> {
     } else {
         Err(Error::InvalidKey("client_email is not an email address"))
     }
-}
-
-/// Letters, digits and hyphens: the id goes into the URL path, so it cannot add a segment or a query.
-pub(super) fn is_project_id(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= MAX_FIELD_LEN
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
 }
 
 #[cfg(test)]

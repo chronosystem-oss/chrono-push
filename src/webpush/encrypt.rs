@@ -15,14 +15,16 @@ use aws_lc_rs::hkdf;
 use aws_lc_rs::rand;
 use zeroize::Zeroizing;
 
-use super::subscription::Subscription;
+use super::subscription::{P256_POINT_LEN, Subscription};
 use crate::error::Error;
 
 /// The record size written into the header. Push services accept bodies up to this size.
 pub const RECORD_SIZE: u32 = 4_096;
 /// The header in front of the cipher text: salt 16, record size 4, key id length 1, sender public key 65.
-pub const HEADER_LEN: usize = 16 + 4 + 1 + 65;
+pub const HEADER_LEN: usize = SALT_LEN + 4 + 1 + P256_POINT_LEN;
 const TAG_LEN: usize = 16;
+const SALT_LEN: usize = 16;
+const WEBPUSH_INFO: &[u8] = b"WebPush: info\0";
 const DELIMITER_LEN: usize = 1;
 /// The most message plus padding bytes that still fit in one 4096-byte body (3993).
 pub const MAX_PLAINTEXT_LEN: usize = RECORD_SIZE as usize - HEADER_LEN - TAG_LEN - DELIMITER_LEN;
@@ -38,7 +40,7 @@ pub const MAX_PLAINTEXT_LEN: usize = RECORD_SIZE as usize - HEADER_LEN - TAG_LEN
 pub fn encrypt(subscription: &Subscription, plaintext: &[u8], padding: usize) -> Result<Vec<u8>, Error> {
     let sender =
         PrivateKey::generate(&ECDH_P256).map_err(|_| Error::Crypto("P-256 key generation failed"))?;
-    let mut salt = [0_u8; 16];
+    let mut salt = [0_u8; SALT_LEN];
     rand::fill(&mut salt).map_err(|_| Error::Crypto("random bytes are unavailable"))?;
     encrypt_with(
         subscription.p256dh(),
@@ -57,7 +59,7 @@ pub(crate) fn encrypt_with(
     plaintext: &[u8],
     padding: usize,
     sender: &PrivateKey,
-    salt: &[u8; 16],
+    salt: &[u8; SALT_LEN],
 ) -> Result<Vec<u8>, Error> {
     let actual = plaintext.len().saturating_add(padding);
     if actual > MAX_PLAINTEXT_LEN {
@@ -78,8 +80,8 @@ pub(crate) fn encrypt_with(
     )?;
 
     // RFC 8291 section 3.4: IKM = HKDF(auth_secret, ecdh_secret, "WebPush: info" 0x00 ua_public as_public, 32)
-    let mut key_info = Vec::with_capacity(14 + 65 + 65);
-    key_info.extend_from_slice(b"WebPush: info\0");
+    let mut key_info = Vec::with_capacity(WEBPUSH_INFO.len() + 2 * P256_POINT_LEN);
+    key_info.extend_from_slice(WEBPUSH_INFO);
     key_info.extend_from_slice(ua_public);
     key_info.extend_from_slice(sender_public);
     let mut ikm = Zeroizing::new([0_u8; 32]);

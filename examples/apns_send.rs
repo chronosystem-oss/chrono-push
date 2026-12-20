@@ -39,7 +39,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Environment::Production
     };
     let key = ApnsKey::from_pem(&std::fs::read_to_string(p8)?)?;
-    let mut provider = ProviderToken::new(key, key_id, team_id)?;
+    let mut provider = ProviderToken::new(key, key_id.parse()?, team_id.parse()?);
     let voip = rest.iter().any(|word| word == "voip");
     let payload = if voip {
         Payload::new()
@@ -48,12 +48,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         Payload::new().alert_text("chrono-push", "hello").to_vec()?
     };
-    let mut notification = Notification::new(topic, payload);
+    let mut notification = Notification::new(topic.parse()?, payload);
     if voip {
         notification.push_type = PushType::Voip;
     }
-    let jwt = provider.get(support::now_unix()?)?.to_string();
-    let request = apns::build_request(device_token, environment, &jwt, &notification)?;
+    let jwt = provider.get(support::now()?)?.to_string();
+    let request = apns::build_request(&device_token.parse()?, environment, &jwt, &notification)?;
     let response = support::send(request).await?;
     println!("{}", support::summary(&response));
     println!("{:?}", apns::classify(&response));
