@@ -1,0 +1,42 @@
+# iOS: iPhone 11 Pro, APNs sandbox, VoIP. Probe stdout (UTC) and apns_send output.
+2026-12-20T02:52:02Z LAUNCHED
+2026-12-20T02:52:02Z ALERT_TOKEN_OK bytes=32
+2026-12-20T02:52:02Z VOIP_TOKEN <token, 32 bytes>
+SEND 2026-12-20T02:52:29Z topic=<bundle>.voip env=sandbox
+status 200
+Delivered
+2026-12-20T02:52:30Z VOIP_RECEIVED type=PKPushTypeVoIP payload=[AnyHashable("call"): {
+2026-12-20T02:52:30Z CALL_REPORTED error=nil
+2026-12-20T02:52:35Z CALL_ENDED
+TRY 2026-12-20T02:52:45Z topic=com.example.app.voip env=sandbox (real token, a topic this key does not own)
+status 400 {"reason":"TopicDisallowed"}
+Rejected { status: 400, reason: Some("TopicDisallowed") }
+TRY 2026-12-20T02:52:46Z topic=<bundle>.voip env=production (sandbox token)
+status 400 {"reason":"BadDeviceToken"}
+Expired("bad_device_token")
+KILL probe process; running after kill: 0
+SEND 2026-12-20T02:55:36Z topic=<bundle>.voip env=sandbox (app not running)
+status 200
+Delivered
+running 5 s after the push: 1
+
+# Android: Pixel 8a, Android 17 (API 37), FCM HTTP v1, Message::call. logcat is JST (UTC+9).
+12-20 11:54:20.714 VOIPPROBE: LAUNCHED
+12-20 11:54:23.840 VOIPPROBE: FCM_TOKEN <token, 142 chars>
+SEND 2026-12-20T02:55:03Z app in front
+status 200 {"name": "projects/<id>/messages/<id>"}
+Delivered
+12-20 11:55:06.555 VOIPPROBE: FCM_RECEIVED priority=1 original=1 data={caller=chrono-push}
+12-20 11:55:06.571 VOIPPROBE: CALL_NOTIFIED enabled=true fullScreen=true
+power: mWakefulness=Dozing (screen off)
+SEND 2026-12-20T02:55:16Z screen off
+status 200 {"name": "projects/<id>/messages/<id>"}
+Delivered
+12-20 11:55:19.705 VOIPPROBE: FCM_RECEIVED priority=1 original=1 data={caller=chrono-push}
+12-20 11:55:19.718 VOIPPROBE: CALL_NOTIFIED enabled=true fullScreen=true
+KILL process (run-as kill); pid after kill: none
+SEND 2026-12-20T02:56:01Z process not running
+Delivered
+pid after the push: new process
+12-20 11:56:05.278 VOIPPROBE: FCM_RECEIVED priority=1 original=1 data={caller=chrono-push}
+12-20 11:56:05.301 VOIPPROBE: CALL_NOTIFIED enabled=true fullScreen=true

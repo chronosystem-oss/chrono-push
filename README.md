@@ -109,10 +109,9 @@ To try it against a real service: `cargo run --example webpush_send --features r
 | Web Push | other | `Rejected` |
 | APNs | 2xx | `Delivered` |
 | APNs | 410, or reason `Unregistered` | `Expired("unregistered")` |
-| APNs | 400 with `BadDeviceToken` | `Expired("bad_device_token")` |
 | APNs | 403 | `KeyRejected` |
 | APNs | 429, 5xx | `Retry` |
-| APNs | other | `Rejected` with the reason |
+| APNs | other, including 400 `BadDeviceToken` | `Rejected` with the reason |
 | FCM | 2xx | `Delivered` |
 | FCM | `UNREGISTERED` (404) | `Expired("unregistered")` |
 | FCM | `UNAVAILABLE` (503), `INTERNAL` (500), or 429 and 5xx without a code | `Retry` (reads `Retry-After` in seconds) |
@@ -120,7 +119,7 @@ To try it against a real service: `cargo run --example webpush_send --features r
 | FCM | `THIRD_PARTY_AUTH_ERROR` (401), any 401 | `KeyRejected` (drop the access token and fetch a new one) |
 | FCM | `INVALID_ARGUMENT` (400), `SENDER_ID_MISMATCH` (403), `THIRD_PARTY_PERMISSION_DENIED` (403), a 403 without a code, other | `Rejected` with the code |
 
-A bare 404 without `UNREGISTERED` (a wrong project id, for one) is `Rejected`, so a wrong setting never deletes tokens. `SENDER_ID_MISMATCH` is `Rejected` for the same reason.
+A bare 404 without `UNREGISTERED` (a wrong project id, for one) is `Rejected`, so a wrong setting never deletes tokens. `SENDER_ID_MISMATCH` is `Rejected` for the same reason, and so is APNs `BadDeviceToken`, which also comes back for a token of the other environment (a sandbox token sent to production).
 
 ## APNs topic suffixes
 
