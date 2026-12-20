@@ -73,6 +73,9 @@ pub struct Message {
     pub ttl_secs: Option<u32>,
     /// `android.collapse_key`: a newer message with this key replaces an undelivered one.
     pub collapse_key: Option<String>,
+    /// `android.notification.channel_id` (Android 8 and later): the notification channel the app created for this kind of notification.
+    /// Only valid together with `notification`; not empty. Without it FCM uses the channel of the app manifest.
+    pub channel_id: Option<String>,
 }
 
 impl Message {
@@ -108,6 +111,13 @@ impl Message {
     }
 
     /// The JSON of the `message` object without its `token`, after the checks.
+    /// Sets the notification channel ([`Message::channel_id`]). The message needs a notification part, or building the request fails.
+    #[must_use]
+    pub fn channel_id(mut self, channel_id: &str) -> Self {
+        self.channel_id = Some(channel_id.to_string());
+        self
+    }
+
     pub(super) fn to_json(&self) -> Result<Map<String, Value>, Error> {
         if self.data.is_empty() && self.notification.is_none() {
             return Err(Error::InvalidInput("a message needs data or a notification"));
@@ -163,6 +173,15 @@ impl Message {
                 return Err(Error::InvalidInput("collapse_key is empty"));
             }
             android.insert("collapse_key".to_string(), json!(key));
+        }
+        if let Some(channel_id) = &self.channel_id {
+            if channel_id.is_empty() {
+                return Err(Error::InvalidInput("channel_id is empty"));
+            }
+            if self.notification.is_none() {
+                return Err(Error::InvalidInput("channel_id needs a notification"));
+            }
+            android.insert("notification".to_string(), json!({ "channel_id": channel_id }));
         }
         Ok((!android.is_empty()).then_some(Value::Object(android)))
     }

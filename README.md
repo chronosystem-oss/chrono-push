@@ -13,7 +13,7 @@ Status: early development (version 0.1). The API may still change before 1.0. ch
 | Web Push: VAPID key (generate, PKCS#8 in and out), ES256 token (RFC 8292), `aes128gcm` encryption (RFC 8291), `TTL`, `Urgency` and `Topic` headers | Open a connection, depend on an HTTP client or an async runtime |
 | APNs: `.p8` key, provider token rebuilt every 20 minutes, `apns-*` headers, the topic suffix of each push type (`<bundle>.voip` for `VoIP`), production and sandbox hosts | Keep subscriptions, device tokens, queues or retries: that is the product's database and business |
 | Endpoint policy: https, port 443, no user information, no IP address, only FCM, Mozilla, Apple and Windows push hosts | Resolve DNS (pin the address in your egress layer) |
-| FCM (Android, feature `fcm`): Google service account key, OAuth 2.0 access token (RS256 JWT assertion, `TokenCache`), HTTP v1 `messages:send` with data, notification, `android.priority`, `ttl` and `collapse_key` | Fetch the access token for you: the product sends the token request with its own client |
+| FCM (Android, feature `fcm`): Google service account key, OAuth 2.0 access token (RS256 JWT assertion, `TokenCache`), HTTP v1 `messages:send` with data, notification, `android.priority`, `ttl`, `collapse_key` and the notification channel (`android.notification.channel_id`) | Fetch the access token for you: the product sends the token request with its own client |
 | Answer classification: delivered, expired, retry (with `Retry-After`), key rejected, rejected | Act on an answer: the product deletes, retries or alerts |
 | Body size limits (4096 bytes; 5120 for `VoIP`; 4096 for FCM data and notification), `zeroize` for secrets, `Debug` that hides keys, tokens and endpoint paths | Store secrets: the product's secret store holds the VAPID key, the `.p8` file and the service account key |
 
@@ -89,6 +89,7 @@ let token = cache.fresh(now).ok_or("expired")?;
 
 // An incoming call: data only, priority HIGH, ttl 0.
 let message = Message::call([("type".to_string(), "call".to_string())]);
+// A visible notification in a channel the app created: Message::notification("Title", "Body").channel_id("chat")
 let request = fcm::build_request(key.project_id(), token, &RegistrationToken::new(registration_token)?, &message)?;
 let response = my_http_client_send(request).await;
 let outcome = fcm::classify(&response);

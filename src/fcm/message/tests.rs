@@ -131,3 +131,38 @@ fn text_is_escaped_in_the_json() {
     let message = Message::data(pairs(&[("k", "line\n\"quote\" \u{3042}")]));
     assert_eq!(built(&message)["data"]["k"], "line\n\"quote\" \u{3042}");
 }
+
+#[test]
+fn a_channel_id_goes_into_android_notification() {
+    let message = Message::notification("Title", "Body").channel_id("calls");
+    assert_eq!(message.channel_id.as_deref(), Some("calls"));
+    assert_eq!(
+        built(&message),
+        json!({
+            "notification": { "title": "Title", "body": "Body" },
+            "android": { "notification": { "channel_id": "calls" } }
+        })
+    );
+    let with_others = Message {
+        priority: Some(Priority::High),
+        ..Message::data(pairs(&[("k", "v")]))
+    };
+    let both = Message {
+        notification: Some(Notification::new("T", "B")),
+        ..with_others
+    }
+    .channel_id("chat");
+    assert_eq!(
+        built(&both)["android"],
+        json!({ "priority": "HIGH", "notification": { "channel_id": "chat" } })
+    );
+    assert!(built(&Message::notification("T", "B"))["android"].is_null());
+}
+
+#[test]
+fn a_channel_id_needs_a_notification_and_may_not_be_empty() {
+    let data_only = Message::data(pairs(&[("k", "v")])).channel_id("calls");
+    assert!(matches!(data_only.to_json(), Err(Error::InvalidInput(_))));
+    let empty = Message::notification("T", "B").channel_id("");
+    assert!(matches!(empty.to_json(), Err(Error::InvalidInput(_))));
+}

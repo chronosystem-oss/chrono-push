@@ -13,7 +13,7 @@ Web Push・APNs・FCM (Android) の送信の要求を組み立て 返ってき�
 | Web Push: VAPID の鍵 (作る・PKCS#8 の読み書き)・ES256 のトークン (RFC 8292)・`aes128gcm` の暗号化 (RFC 8291)・`TTL` と `Urgency` と `Topic` のヘッダー | 接続を開く・HTTP クライアントや非同期ランタイムに依存する |
 | APNs: `.p8` の鍵・20 分ごとに作り直すプロバイダートークン・`apns-*` のヘッダー・push type ごとの topic の接尾辞 (`VoIP` は `<bundle>.voip`)・本番とサンドボックスのホスト | 購読・端末のトークン・キュー・再送を持つ (製品の DB と業務の役目) |
 | 宛先の決まり: https・ポート 443・ユーザー情報なし・IP アドレスなし・FCM と Mozilla と Apple と Windows の Push のホストだけ | DNS を引く (外向きの層で住所を固定してください) |
-| FCM (Android・feature `fcm`): Google のサービスアカウントの鍵・OAuth 2.0 のアクセストークン (RS256 の JWT assertion・`TokenCache`)・HTTP v1 の `messages:send` (data・notification・`android.priority`・`ttl`・`collapse_key`) | アクセストークンを自分で取りに行く (トークンの要求は製品が自分のクライアントで送ります) |
+| FCM (Android・feature `fcm`): Google のサービスアカウントの鍵・OAuth 2.0 のアクセストークン (RS256 の JWT assertion・`TokenCache`)・HTTP v1 の `messages:send` (data・notification・`android.priority`・`ttl`・`collapse_key`・通知チャネル `android.notification.channel_id`) | アクセストークンを自分で取りに行く (トークンの要求は製品が自分のクライアントで送ります) |
 | 答えの判定: 届いた・期限切れ・再送 (`Retry-After` 付き)・鍵の拒否・拒否 | 答えに従って動く (消す・再送する・知らせるのは製品の役目) |
 | 本文の大きさの上限 (4096 バイト・`VoIP` は 5120・FCM の data と notification は 4096)・秘密は `zeroize` で消す・鍵とトークンと宛先のパスを隠す `Debug` | 秘密を保管する (VAPID の鍵・`.p8`・サービスアカウントの鍵は製品の秘密の置き場が持ちます) |
 
@@ -89,6 +89,7 @@ let token = cache.fresh(now).ok_or("expired")?;
 
 // 着信: data だけ・priority HIGH・ttl 0
 let message = Message::call([("type".to_string(), "call".to_string())]);
+// A visible notification in a channel the app created: Message::notification("Title", "Body").channel_id("chat")
 let request = fcm::build_request(key.project_id(), token, &RegistrationToken::new(registration_token)?, &message)?;
 let response = my_http_client_send(request).await;
 let outcome = fcm::classify(&response);

@@ -19,6 +19,7 @@ Typed API. The answer tables, the limits and the crypto are the same as 0.2.0; w
 | `fcm::build_request(&str, .., &str, ..)`, `ServiceAccountKey::project_id() -> &str` | `fcm::build_request(&ProjectId, .., &RegistrationToken, ..)`, `project_id() -> &ProjectId`; `Debug` of `RegistrationToken` is hidden |
 
 - New public items: `UnixTime`, `ExpiredReason`, `Reason`, `apns::{ApnsReason, KeyId, TeamId, Topic, DeviceToken, MAX_IDENTIFIER_LEN, MAX_DEVICE_TOKEN_LEN}`, `fcm::{FcmErrorCode, ProjectId, RegistrationToken, MAX_PROJECT_ID_LEN, MAX_REGISTRATION_TOKEN_LEN}`. Each value type has `new`, `FromStr`, `as_str` and `Display`.
+- FCM: `Message::channel_id` (`android.notification.channel_id`, Android 8 and later), set with the `channel_id("..")` builder. It is valid only with a notification part and not empty; otherwise building the request returns `Error::InvalidInput`. A product no longer has to patch the built JSON.
 - Limits (32, 200, 64 ...) and HTTP statuses (401, 403, 404, 410, 429, the 2xx and 5xx ranges) are named constants.
 - Tests moved out of the sources into `<module>/tests.rs`. `scripts/check.sh` has a line count gate (`scripts/check_line_count.sh`): 400 lines per `.rs` file, with the exceptions in `scripts/line-count-exceptions.txt` (empty), which can only get smaller.
 
