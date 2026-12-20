@@ -106,8 +106,7 @@ pub enum ApnsReason {
     UnrelatedKeyIdInToken,
     /// `Unregistered`: the token is gone.
     Unregistered,
-    /// A name Apple added after this list, cut to letters, digits and underscores.
-    /// A name not in the list. Read names with `from_name`, which never puts a listed name here.
+    /// A name Apple added after this list, cut to letters, digits and underscores. `from_name` never puts a listed name here.
     Other(String),
 }
 
