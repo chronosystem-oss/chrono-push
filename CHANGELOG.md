@@ -16,6 +16,7 @@ Typed API. The answer tables, the limits and the crypto are the same as 0.2.0; w
 | `Expiration::At(u64)` | `Expiration::At(UnixTime)`; a time before 1970 gives `Error::InvalidInput` |
 | `now_unix: i64` in `ProviderToken::get`, `vapid_header`, `webpush::build_request`, `fcm::build_token_request`, `fcm::parse_token_response`, `TokenCache::fresh`, `AccessToken::is_fresh` | `UnixTime` (`UnixTime::new(secs)`, `as_secs`, `+ i64`, `- i64`, `- UnixTime`) |
 | `ProviderToken::issued_at() -> Option<i64>`, `AccessToken::expires_at() -> i64` | `Option<UnixTime>`, `UnixTime` |
+| `fcm::Message` without `channel_id` | new public field `channel_id: Option<String>` (`android.notification.channel_id`): a struct literal must name it or use `..Default::default()` |
 | `fcm::build_request(&str, .., &str, ..)`, `ServiceAccountKey::project_id() -> &str` | `fcm::build_request(&ProjectId, .., &RegistrationToken, ..)`, `project_id() -> &ProjectId`; `Debug` of `RegistrationToken` is hidden |
 
 - New public items: `UnixTime`, `ExpiredReason`, `Reason`, `apns::{ApnsReason, KeyId, TeamId, Topic, DeviceToken, MAX_IDENTIFIER_LEN, MAX_DEVICE_TOKEN_LEN}`, `fcm::{FcmErrorCode, ProjectId, RegistrationToken, MAX_PROJECT_ID_LEN, MAX_REGISTRATION_TOKEN_LEN}`. Each value type has `new`, `FromStr`, `as_str` and `Display`.

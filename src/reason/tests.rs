@@ -16,6 +16,7 @@ fn every_apns_name_reads_back_to_itself() {
         "BadCertificateEnvironment",
         "BadCollapseId",
         "BadDeviceToken",
+        "BadEnvironmentKeyIdInToken",
         "BadExpirationDate",
         "BadMessageId",
         "BadPath",
@@ -24,6 +25,7 @@ fn every_apns_name_reads_back_to_itself() {
         "DeviceTokenNotForTopic",
         "DuplicateHeaders",
         "ExpiredProviderToken",
+        "ExpiredToken",
         "Forbidden",
         "IdleTimeout",
         "InternalServerError",
@@ -40,6 +42,7 @@ fn every_apns_name_reads_back_to_itself() {
         "TooManyProviderTokenUpdates",
         "TooManyRequests",
         "TopicDisallowed",
+        "UnrelatedKeyIdInToken",
         "Unregistered",
     ] {
         let reason = ApnsReason::from_name(name);

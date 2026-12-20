@@ -16,7 +16,7 @@ use super::request::PushType;
 use crate::error::Error;
 use crate::request::is_header_safe;
 
-/// An `apns-topic`. It is a header value, so it is checked once to be visible ASCII.
+/// An `apns-topic`. It is a header value, so it is checked once to be header-safe (visible ASCII or a space).
 ///
 /// [`Topic::for_push_type`] adds the suffix of the push type (`.voip` for `VoIP`);
 /// [`crate::apns::build_request`] checks that the topic of a notification ends with the suffix of its push type.

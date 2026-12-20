@@ -14,7 +14,7 @@ fn json_of(payload: &Payload) -> Value {
 }
 
 #[test]
-fn the_shape_ginai_sends_loc_keys_badge_sound_thread_and_custom_pairs() {
+fn a_product_payload_with_loc_keys_badge_sound_thread_and_custom_pairs() {
     let payload = Payload::new()
         .alert_loc_keys("t.key", "b.key")
         .badge(3)

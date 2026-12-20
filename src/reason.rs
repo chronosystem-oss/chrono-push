@@ -50,6 +50,8 @@ pub enum ApnsReason {
     BadCollapseId,
     /// `BadDeviceToken`: also the answer to a token of the other environment.
     BadDeviceToken,
+    /// `BadEnvironmentKeyIdInToken`: the key in the provider token is not for this environment.
+    BadEnvironmentKeyIdInToken,
     /// `BadExpirationDate`
     BadExpirationDate,
     /// `BadMessageId`
@@ -66,6 +68,8 @@ pub enum ApnsReason {
     DuplicateHeaders,
     /// `ExpiredProviderToken`
     ExpiredProviderToken,
+    /// `ExpiredToken`: the device token has expired.
+    ExpiredToken,
     /// `Forbidden`
     Forbidden,
     /// `IdleTimeout`
@@ -98,9 +102,12 @@ pub enum ApnsReason {
     TooManyRequests,
     /// `TopicDisallowed`
     TopicDisallowed,
+    /// `UnrelatedKeyIdInToken`: the key id in the provider token is not related to this team or topic.
+    UnrelatedKeyIdInToken,
     /// `Unregistered`: the token is gone.
     Unregistered,
     /// A name Apple added after this list, cut to letters, digits and underscores.
+    /// A name not in the list. Read names with `from_name`, which never puts a listed name here.
     Other(String),
 }
 
@@ -113,6 +120,7 @@ impl ApnsReason {
             "BadCertificateEnvironment" => Self::BadCertificateEnvironment,
             "BadCollapseId" => Self::BadCollapseId,
             "BadDeviceToken" => Self::BadDeviceToken,
+            "BadEnvironmentKeyIdInToken" => Self::BadEnvironmentKeyIdInToken,
             "BadExpirationDate" => Self::BadExpirationDate,
             "BadMessageId" => Self::BadMessageId,
             "BadPath" => Self::BadPath,
@@ -121,6 +129,7 @@ impl ApnsReason {
             "DeviceTokenNotForTopic" => Self::DeviceTokenNotForTopic,
             "DuplicateHeaders" => Self::DuplicateHeaders,
             "ExpiredProviderToken" => Self::ExpiredProviderToken,
+            "ExpiredToken" => Self::ExpiredToken,
             "Forbidden" => Self::Forbidden,
             "IdleTimeout" => Self::IdleTimeout,
             "InternalServerError" => Self::InternalServerError,
@@ -137,6 +146,7 @@ impl ApnsReason {
             "TooManyProviderTokenUpdates" => Self::TooManyProviderTokenUpdates,
             "TooManyRequests" => Self::TooManyRequests,
             "TopicDisallowed" => Self::TopicDisallowed,
+            "UnrelatedKeyIdInToken" => Self::UnrelatedKeyIdInToken,
             "Unregistered" => Self::Unregistered,
             other => Self::Other(other.to_string()),
         }
@@ -150,6 +160,7 @@ impl ApnsReason {
             Self::BadCertificateEnvironment => "BadCertificateEnvironment",
             Self::BadCollapseId => "BadCollapseId",
             Self::BadDeviceToken => "BadDeviceToken",
+            Self::BadEnvironmentKeyIdInToken => "BadEnvironmentKeyIdInToken",
             Self::BadExpirationDate => "BadExpirationDate",
             Self::BadMessageId => "BadMessageId",
             Self::BadPath => "BadPath",
@@ -158,6 +169,7 @@ impl ApnsReason {
             Self::DeviceTokenNotForTopic => "DeviceTokenNotForTopic",
             Self::DuplicateHeaders => "DuplicateHeaders",
             Self::ExpiredProviderToken => "ExpiredProviderToken",
+            Self::ExpiredToken => "ExpiredToken",
             Self::Forbidden => "Forbidden",
             Self::IdleTimeout => "IdleTimeout",
             Self::InternalServerError => "InternalServerError",
@@ -174,6 +186,7 @@ impl ApnsReason {
             Self::TooManyProviderTokenUpdates => "TooManyProviderTokenUpdates",
             Self::TooManyRequests => "TooManyRequests",
             Self::TopicDisallowed => "TopicDisallowed",
+            Self::UnrelatedKeyIdInToken => "UnrelatedKeyIdInToken",
             Self::Unregistered => "Unregistered",
             Self::Other(name) => name,
         }
@@ -209,6 +222,7 @@ pub enum FcmErrorCode {
     /// `THIRD_PARTY_PERMISSION_DENIED`
     ThirdPartyPermissionDenied,
     /// A code Google added after this list, cut to letters, digits and underscores.
+    /// A name not in the list. Read names with `from_name`, which never puts a listed name here.
     Other(String),
 }
 

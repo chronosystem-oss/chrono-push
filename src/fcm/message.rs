@@ -110,7 +110,6 @@ impl Message {
         }
     }
 
-    /// The JSON of the `message` object without its `token`, after the checks.
     /// Sets the notification channel ([`Message::channel_id`]). The message needs a notification part, or building the request fails.
     #[must_use]
     pub fn channel_id(mut self, channel_id: &str) -> Self {
@@ -118,6 +117,7 @@ impl Message {
         self
     }
 
+    /// The JSON of the `message` object without its `token`, after the checks.
     pub(super) fn to_json(&self) -> Result<Map<String, Value>, Error> {
         if self.data.is_empty() && self.notification.is_none() {
             return Err(Error::InvalidInput("a message needs data or a notification"));
