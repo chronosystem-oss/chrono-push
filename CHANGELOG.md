@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-20)
 
-- Breaking (behavior), next version 0.2.0: APNs 400 `BadDeviceToken` is now `Rejected` with the reason, not `Expired("bad_device_token")`. Apple gives it for a token of the other environment too, so a server sending to the wrong environment deleted working tokens. Seen on a device on 2026-12-20 (`docs/evidence/2026-12-20-device.md`). A product that deleted on `Expired("bad_device_token")` now has to check the environment and delete on `Rejected` itself.
+- Breaking (behavior): APNs 400 `BadDeviceToken` is now `Rejected` with the reason, not `Expired("bad_device_token")`. Apple gives it for a token of the other environment too, so a server sending to the wrong environment deleted working tokens. Seen on a device on 2026-12-20 (`docs/evidence/2026-12-20-device.md`). A product that deleted on `Expired("bad_device_token")` now has to check the environment and delete on `Rejected` itself.
 - `fcm_send` takes a `call` word; `examples/device-probe/` holds iOS and Android apps that log what they receive.
 - APNs: `build_request` checks the topic suffix of each push type (`.voip`, `.location-query`, `.complication`, `.pushkit.fileprovider`, `.push-type.liveactivity`, `.voip-ptt`) and returns `Error::InvalidInput` for a bare bundle id. `PushType::topic_suffix` and `PushType::max_payload_len` are public.
 - APNs: a `VoIP` body may be 5120 bytes (`MAX_VOIP_PAYLOAD_LEN`); the other push types stay at 4096. `Error::PayloadTooLarge` reports the limit of the push type.
