@@ -109,10 +109,9 @@ let outcome = fcm::classify(&response);
 | Web Push | その他 | `Rejected` |
 | APNs | 2xx | `Delivered` |
 | APNs | 410 か 理由が `Unregistered` | `Expired("unregistered")` |
-| APNs | 400 で `BadDeviceToken` | `Expired("bad_device_token")` |
 | APNs | 403 | `KeyRejected` |
 | APNs | 429・5xx | `Retry` |
-| APNs | その他 | 理由付きの `Rejected` |
+| APNs | その他 (400 の `BadDeviceToken` を含む) | 理由付きの `Rejected` |
 | FCM | 2xx | `Delivered` |
 | FCM | `UNREGISTERED` (404) | `Expired("unregistered")` |
 | FCM | `UNAVAILABLE` (503)・`INTERNAL` (500)・コード無しの 429 と 5xx | `Retry` (`Retry-After` の秒を読む) |
@@ -120,7 +119,7 @@ let outcome = fcm::classify(&response);
 | FCM | `THIRD_PARTY_AUTH_ERROR` (401)・401 全部 | `KeyRejected` (アクセストークンを捨てて取り直す) |
 | FCM | `INVALID_ARGUMENT` (400)・`SENDER_ID_MISMATCH` (403)・`THIRD_PARTY_PERMISSION_DENIED` (403)・コード無しの 403・その他 | コード付きの `Rejected` |
 
-`UNREGISTERED` の無い 404 (たとえば project id の誤り) は `Rejected` です。設定の誤りでトークンを消さないためです。`SENDER_ID_MISMATCH` も同じ理由で `Rejected` にしています。
+`UNREGISTERED` の無い 404 (たとえば project id の誤り) は `Rejected` です。設定の誤りでトークンを消さないためです。`SENDER_ID_MISMATCH` も同じ理由で `Rejected` にしています。APNs の `BadDeviceToken` も 別の環境のトークン (sandbox のトークンを本番へ送った) で返るので `Rejected` です。
 
 ## APNs の topic の接尾辞
 

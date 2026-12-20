@@ -90,10 +90,13 @@ pub fn classify_webpush(response: &Response) -> Outcome {
 /// |---|---|
 /// | 2xx | `Delivered` |
 /// | 410, or any status with `Unregistered` | `Expired("unregistered")` |
-/// | 400 `BadDeviceToken` | `Expired("bad_device_token")` |
 /// | 403 | `KeyRejected` (provider token or key) |
 /// | 429, 5xx | `Retry` |
-/// | anything else | `Rejected` with the `reason` |
+/// | anything else, including 400 `BadDeviceToken` | `Rejected` with the `reason` |
+///
+/// `BadDeviceToken` is also the answer to a token of the other environment (a sandbox token sent to
+/// production), so it is `Rejected` and a wrong setting never deletes tokens. Delete the token only after
+/// checking that the environment is right.
 #[cfg(feature = "apns")]
 #[must_use]
 pub fn classify_apns(response: &Response) -> Outcome {
@@ -101,7 +104,6 @@ pub fn classify_apns(response: &Response) -> Outcome {
     match (response.status, reason.as_deref()) {
         (200..=299, _) => Outcome::Delivered,
         (410, _) | (_, Some("Unregistered")) => Outcome::Expired("unregistered"),
-        (400, Some("BadDeviceToken")) => Outcome::Expired("bad_device_token"),
         (403, _) => Outcome::KeyRejected,
         (429 | 500..=599, _) => Outcome::Retry {
             after: retry_after(response),
@@ -310,7 +312,10 @@ mod tests {
         );
         assert_eq!(
             classify_apns(&apns_answer(400, "BadDeviceToken")),
-            Outcome::Expired("bad_device_token")
+            Outcome::Rejected {
+                status: 400,
+                reason: Some("BadDeviceToken".to_string())
+            }
         );
         assert_eq!(
             classify_apns(&apns_answer(403, "InvalidProviderToken")),

@@ -68,7 +68,10 @@ fn answers_are_classified_through_the_public_function() {
     );
     assert_eq!(
         apns::classify(&answer(400, "BadDeviceToken")),
-        Outcome::Expired("bad_device_token")
+        Outcome::Rejected {
+            status: 400,
+            reason: Some("BadDeviceToken".to_string())
+        }
     );
     assert_eq!(
         apns::classify(&answer(403, "InvalidProviderToken")),
