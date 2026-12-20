@@ -22,6 +22,8 @@ cargo run --example apns_send --features reqwest,apns -- <AuthKey.p8> <key id> <
 
 ## Android
 
+No Gradle wrapper is kept: use Gradle 9.x, which Android Gradle Plugin 9.3 needs. Kotlin comes from the plugin's built-in Kotlin, so no Kotlin plugin is applied.
+
 ```sh
 cd examples/device-probe/android
 cp app/src/main/java/probe/FirebaseValues.kt.example app/src/main/java/probe/FirebaseValues.kt   # fill in

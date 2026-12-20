@@ -8,7 +8,7 @@ Delivered
 2026-12-20T02:52:30Z VOIP_RECEIVED type=PKPushTypeVoIP payload=[AnyHashable("call"): {
 2026-12-20T02:52:30Z CALL_REPORTED error=nil
 2026-12-20T02:52:35Z CALL_ENDED
-TRY 2026-12-20T02:52:45Z topic=com.example.app.voip env=sandbox (real token)
+TRY 2026-12-20T02:52:45Z topic=com.example.app.voip env=sandbox (real token, a topic this key does not own)
 status 400 {"reason":"TopicDisallowed"}
 Rejected { status: 400, reason: Some("TopicDisallowed") }
 TRY 2026-12-20T02:52:46Z topic=<bundle>.voip env=production (sandbox token)

@@ -4,3 +4,5 @@ android/app/build/
 android/local.properties
 ios/VoipProbe.xcodeproj/
 ios/dd/
+android/build/
+android/.kotlin/
