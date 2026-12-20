@@ -42,7 +42,7 @@ match webpush::classify(&response) {
     Outcome::Delivered => {}
     Outcome::Expired(_) => { /* delete the subscription */ }
     Outcome::Retry { after } => { /* queue again, no sooner than `after` */ }
-    Outcome::KeyRejected => { /* the VAPID key is wrong: alert an operator */ }
+    Outcome::KeyRejected { .. } => { /* the VAPID key is wrong: alert an operator */ }
     Outcome::Rejected { status, .. } => { /* do not retry this request */ }
 }
 ```
@@ -110,7 +110,7 @@ To try it against a real service: `cargo run --example webpush_send --features r
 | Web Push | other | `Rejected` |
 | APNs | 2xx | `Delivered` |
 | APNs | 410, or reason `Unregistered` | `Expired(Unregistered)` |
-| APNs | 403 | `KeyRejected` |
+| APNs | 403 | `KeyRejected` with the reason; make a new provider token only for `ExpiredProviderToken` and `InvalidProviderToken` (`ApnsReason::is_provider_token`) |
 | APNs | 429, 5xx | `Retry` |
 | APNs | other, including 400 `BadDeviceToken` | `Rejected` with the reason |
 | FCM | 2xx | `Delivered` |

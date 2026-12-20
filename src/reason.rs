@@ -111,6 +111,12 @@ pub enum ApnsReason {
 }
 
 impl ApnsReason {
+    /// Whether a new provider token fixes it: `ExpiredProviderToken` or `InvalidProviderToken`.
+    #[must_use]
+    pub fn is_provider_token(&self) -> bool {
+        matches!(self, Self::ExpiredProviderToken | Self::InvalidProviderToken)
+    }
+
     /// Reads the `reason` text. A name that is not in the list becomes [`ApnsReason::Other`].
     #[must_use]
     pub fn from_name(name: &str) -> Self {
